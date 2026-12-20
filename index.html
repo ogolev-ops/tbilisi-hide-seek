@@ -2610,13 +2610,32 @@
     const PIN_BUS_RADIUS = 400;
     const STOP_BUS_RADIUS = 150;
     const routeCache = new Map();
+    // Остановки разложены по клеткам 500 м, чтобы не перебирать все две тысячи
+    const BUS_CELL = 500;
+    let busCells = null;
     function routesNear(point, radius) {
       const key = `${point}|${radius}`;
       if (!routeCache.has(key)) {
+        if (!busCells) {
+          busCells = new Map();
+          BUS_ROUTES_AT.forEach((b) => {
+            const [x, y] = toXY([b[0], b[1]]);
+            const id = `${Math.floor(x / BUS_CELL)},${Math.floor(y / BUS_CELL)}`;
+            if (!busCells.has(id)) busCells.set(id, []);
+            busCells.get(id).push(b);
+          });
+        }
+        const [x, y] = toXY(point);
+        const reach = Math.ceil(radius / BUS_CELL);
+        const [ci, cj] = [Math.floor(x / BUS_CELL), Math.floor(y / BUS_CELL)];
         const found = new Set();
-        BUS_ROUTES_AT.forEach(([lat, lng, list]) => {
-          if (planar(point, [lat, lng]) <= radius) list.split(' ').forEach((r) => found.add(r));
-        });
+        for (let i = ci - reach; i <= ci + reach; i++) {
+          for (let j = cj - reach; j <= cj + reach; j++) {
+            (busCells.get(`${i},${j}`) || []).forEach(([lat, lng, list]) => {
+              if (planar(point, [lat, lng]) <= radius) list.split(' ').forEach((r) => found.add(r));
+            });
+          }
+        }
         routeCache.set(key, found);
       }
       return routeCache.get(key);
@@ -2625,15 +2644,28 @@
 
     // Постоянные свойства остановки считаются один раз
     const stopInfoCache = new Map();
+    // Свойства считаются, только когда понадобились: точек укрытий десятки тысяч
     function infoOf(stop) {
-      if (!stopInfoCache.has(stop)) {
+      let info = stopInfoCache.get(stop);
+      if (!info) {
         const pos = [stop[1], stop[2]];
-        stopInfoCache.set(stop, {
-          pos, height: heightAt(pos), metro: nearestMetro(pos), right: isRightBank(pos),
-          quarter: quarterAt(pos), routes: routesNear(pos, STOP_BUS_RADIUS)
+        info = { pos };
+        const lazy = (name, count) => Object.defineProperty(info, name, {
+          configurable: true, enumerable: true,
+          get() {
+            const value = count();
+            Object.defineProperty(info, name, { value, enumerable: true });
+            return value;
+          }
         });
+        lazy('height', () => heightAt(pos));
+        lazy('metro', () => nearestMetro(pos));
+        lazy('right', () => isRightBank(pos));
+        lazy('quarter', () => quarterAt(pos));
+        lazy('routes', () => routesNear(pos, STOP_BUS_RADIUS));
+        stopInfoCache.set(stop, info);
       }
-      return stopInfoCache.get(stop);
+      return info;
     }
 
     const LANDMARKS = {
@@ -2760,6 +2792,11 @@
     const RADAR_RADII = [600, 1000, 2000, 3000, 5000, 8000];
     // Термометры: пешком за 3–4 минуты, пешком подольше или автобусом, автобусом, метро
     const THERMO_DISTS = [250, 1000, 3000, 6000];
+    // В пряткам в зоне добавляются короткие вопросы для поиска пешком. Доступны с самого начала
+    const ZONE_RADAR = [100, 200];
+    const ZONE_THERMO = [50];
+    const radarRadii = () => (isZone() ? [...ZONE_RADAR, ...RADAR_RADII] : RADAR_RADII);
+    const thermoDists = () => (isZone() ? [...ZONE_THERMO, ...THERMO_DISTS] : THERMO_DISTS);
 
     let appRole = 'judge';
     let armedAction = null; // кнопка, ждущая второго нажатия
@@ -2809,7 +2846,7 @@
             seek.game.clock = seek.game.status === 'play' ? 0 : null;
             seek.game.at = seek.pin;
           }
-          if (!RADAR_RADII.includes(seek.draft.r)) seek.draft.r = RADAR_RADII[0];
+          if (![...ZONE_RADAR, ...RADAR_RADII].includes(seek.draft.r)) seek.draft.r = RADAR_RADII[0];
           if (!seek.game && !seek.live && seek.questions.length) {
             // Запись до появления двух режимов. Противоречивые ответы не восстановить, остальные — живая игра
             if (remainingStops().emptiedBy) seek.questions = [];
@@ -2823,7 +2860,18 @@
     const secretIndex = () => {
       try { return Number(atob(seek.game.key).split(':')[1]); } catch (err) { return -1; }
     };
-    const secretStop = () => HIDE_STOPS[secretIndex()];
+    // В пряткам в зоне в ключе ещё и укрытие: «соль:остановка:широта:долгота»
+    let zoneSecret = { key: null, spot: null };
+    const secretStop = () => {
+      const stop = HIDE_STOPS[secretIndex()];
+      if (!isZone() || !stop) return stop;
+      if (zoneSecret.key !== seek.game.key) {
+        const [, , lat, lng] = atob(seek.game.key).split(':').map(Number);
+        zoneSecret = { key: seek.game.key, spot: ['z', lat, lng, `Укрытие в ${fmtKm(planar([lat, lng], [stop[1], stop[2]]))} от остановки «${stop[3]}»`] };
+      }
+      return zoneSecret.spot;
+    };
+    const isZone = () => Boolean(seek.game && seek.game.zone);
     const gameOn = () => Boolean(seek.game && seek.game.status === 'play');
     const gameOver = () => Boolean(seek.game && seek.game.status !== 'play');
 
@@ -2853,7 +2901,7 @@
 
     // Каждый вопрос (радар 2 км, термометр 1 км, ориентир «Аэропорт»…) задают один раз; вето тоже считается
     const askedBefore = (q) => seek.questions.some((x) => sameQuestion(x, q));
-    const typeUsedUp = (type) => (type === 'thermo' ? THERMO_DISTS.map((d) => ({ type, d })) : variantsOf(type, seek.pin)).every(askedBefore);
+    const typeUsedUp = (type) => (type === 'thermo' ? thermoDists().map((d) => ({ type, d })) : variantsOf(type, seek.pin)).every(askedBefore);
     function blockReason(planning = false) {
       const question = currentQuestion();
       const type = QUESTION_TYPES[question.type];
@@ -2953,7 +3001,7 @@
       places: () => PLACE_SETS[q.set].name
     }[q.type] || (() => QUESTION_TYPES[q.type].label))();
     const variantsOf = (type, p) => ({
-      radar: () => RADAR_RADII.map((r) => ({ type, p, r })),
+      radar: () => radarRadii().map((r) => ({ type, p, r })),
       landmark: () => Object.keys(LANDMARKS).map((lm) => ({ type, p, lm })),
       compass: () => ['ns', 'ew'].map((ax) => ({ type, p, ax })),
       places: () => Object.keys(PLACE_SETS).map((set) => ({ type, p, set })),
@@ -3000,7 +3048,7 @@
     // Машина прячущегося: обычная для Тбилиси, примерно $12–25 тысяч. Дороже найти можно минут за 10–30 и в частном секторе
     const CARS = ['Toyota Camry 2018 года, около $18 000', 'Toyota RAV4 2019 года, около $24 000', 'Hyundai Tucson 2019 года, около $20 000', 'Mercedes-Benz E-класса 2014 года, около $17 000', 'Lexus RX 2013 года, около $22 000', 'Kia Sportage 2020 года, около $21 000', 'Subaru Outback 2018 года, около $16 000', 'Toyota Prius 2017 года, около $13 000'];
     const isReal = () => Boolean(seek.game && seek.game.real);
-    const searchRadius = () => (isReal() ? REAL_RADIUS : SEARCH_RADIUS);
+    const searchRadius = () => (isZone() ? ZONE_FOUND : isReal() ? REAL_RADIUS : SEARCH_RADIUS);
     let me = null; // { pos, acc, at } — последнее место с GPS
     let gpsWatch = null;
     const GPS_WAIT = 'Определяю ваше место…';
@@ -3335,7 +3383,7 @@
       return ok.length ? pickOne(ok) : null;
     }
     let startingReal = false;
-    function startRealHere() {
+    function startRealHere(zone = false) {
       if (startingReal) return;
       startingReal = true;
       const go = (pos) => {
@@ -3346,13 +3394,13 @@
           secret = reachableSecret(from);
         }
         startingReal = false;
-        startReal(secret, false);
+        startReal(secret, false, zone);
         seek.pin = from;
         seek.game.at = from;
         fitToPolygon();
         saveSeek();
         renderSeeker();
-        showToast('Прячущийся на месте, время пошло');
+        showToast(zone ? 'Он спрятался в 400 м от одной из остановок, время пошло' : 'Прячущийся на месте, время пошло');
       };
       if (!navigator.geolocation || !window.isSecureContext) {
         go(null);
@@ -3361,13 +3409,13 @@
       showToast('Определяю ваше место…');
       navigator.geolocation.getCurrentPosition((p) => go(p.coords.accuracy <= 300 ? [p.coords.latitude, p.coords.longitude] : null), () => go(null), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
     }
-    function startReal(secret, practice) {
+    function startReal(secret, practice, zone = false) {
       const salt = Math.random().toString(36).slice(2);
       const cards = newCards(true);
       if (practice) cards.hand = ['tumble']; // чтобы проклятие точно встретилось
       seek = {
         ...newSeek(),
-        game: { key: btoa(`${salt}:${secret}`), at: [startPoint.lat, startPoint.lng], clock: 0, searches: [], status: 'play', cards, curse: null, log: [], reveal: [], real: true, practice, startedAt: Date.now(), pausedAt: null, extra: 0, carry: [] }
+        game: { key: zone ? zoneKey(salt, secret) : btoa(`${salt}:${secret}`), zone, at: [startPoint.lat, startPoint.lng], clock: 0, searches: [], status: 'play', cards, curse: null, log: [], reveal: [], real: true, practice, startedAt: Date.now(), pausedAt: null, extra: 0, carry: [] }
       };
     }
     document.getElementById('checkWalk').addEventListener('click', () => {
@@ -3400,7 +3448,7 @@
       const truth = test(question, infoOf(secretStop()));
       const share = stops.filter((s) => test(question, infoOf(s)) === truth).length / stops.length;
       // Хорошие карты придерживают до опасных вопросов
-      if (share > 0.6 || Math.random() > (stops.length <= 80 ? 0.8 : 0.35)) return null;
+      if (share > 0.6 || Math.random() > (stops.length <= 80 * (candidates().length / HIDE_STOPS.length) ? 0.8 : 0.35)) return null;
       const others = CATEGORIES[categoryOf(question.type)].types.flatMap((t) => variantsOf(t, question.p || seek.pin)).filter((q) => {
         const { block, once } = QUESTION_TYPES[q.type];
         return !sameQuestion(q, question) && !repeatsOf(q) && !bans.some((b) => sameQuestion(b, q))
@@ -3822,8 +3870,57 @@
     const fmtMin = (m) => (m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${m % 60} мин`);
 
     // Остановки, которые ещё подходят; emptiedBy — номер ответа, после которого не осталось ни одной
+    // ----- Прятки в зоне: прячущийся в 400 м от остановки, в любом месте. Места — сетка 50 м по всем зонам
+    const ZONE_RADIUS = 400;
+    const ZONE_STEP = 50;
+    const ZONE_FOUND = 40;
+    let zonePoints = null;
+    function zoneSpots() {
+      if (!zonePoints) {
+        const river = KURA_LINE.map(toXY);
+        const nearRiver = ([x, y]) => river.some((a, i) => {
+          const b = river[i + 1];
+          if (!b) return false;
+          const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+          const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+          return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) < 35;
+        });
+        const seen = new Map();
+        const r = Math.ceil(ZONE_RADIUS / ZONE_STEP);
+        HIDE_STOPS.forEach((stop) => {
+          const [x, y] = toXY([stop[1], stop[2]]);
+          const [i0, j0] = [Math.round(x / ZONE_STEP), Math.round(y / ZONE_STEP)];
+          for (let i = i0 - r; i <= i0 + r; i++) {
+            for (let j = j0 - r; j <= j0 + r; j++) {
+              const id = `${i},${j}`;
+              if (seen.has(id) || Math.hypot(i * ZONE_STEP - x, j * ZONE_STEP - y) > ZONE_RADIUS) continue;
+              const xy = [i * ZONE_STEP, j * ZONE_STEP];
+              seen.set(id, nearRiver(xy) ? null : ['z', Number((41.73 + xy[1] / GEO_KY).toFixed(6)), Number((44.8 + xy[0] / GEO_KX).toFixed(6)), 'Место в зоне']);
+            }
+          }
+        });
+        // Только обжитая часть города: места вне кварталов отбрасываем
+        zonePoints = [...seen.values()].filter((pt) => pt && infoOf(pt).quarter >= 0);
+      }
+      return zonePoints;
+    }
+    // Укрытие: случайное место в 400 м от загаданной остановки
+    function zoneKey(salt, stopIndex) {
+      const stop = HIDE_STOPS[stopIndex];
+      const spots = zoneSpots().filter((p) => planar([p[1], p[2]], [stop[1], stop[2]]) <= ZONE_RADIUS);
+      const spot = pickOne(spots);
+      return btoa(`${salt}:${stopIndex}:${spot[1]}:${spot[2]}`);
+    }
+    const candidates = () => (isZone() ? zoneSpots() : HIDE_STOPS);
+    const zoneArea = (n) => (n * ZONE_STEP * ZONE_STEP) / 1e6;
+    let remainingMemo = { key: '', value: null };
     function remainingStops() {
-      let stops = HIDE_STOPS;
+      const memo = JSON.stringify([isZone(), seek.questions, seek.game && seek.game.searches, seek.game && seek.game.key]);
+      if (remainingMemo.key !== memo) remainingMemo = { key: memo, value: countRemaining() };
+      return remainingMemo.value;
+    }
+    function countRemaining() {
+      let stops = candidates();
       for (let i = 0; i < seek.questions.length; i++) {
         const q = seek.questions[i];
         if (q.v === null) continue;
@@ -3875,17 +3972,19 @@
       const alive = aliveQuarters(stops);
       drawSeekerMap(computeArea(alive), stops, alive);
 
-      document.getElementById('seekLeft').textContent = `${stops.length} ост.`;
+      const zone = isZone();
+      const km2 = (n) => `${zoneArea(n).toFixed(zoneArea(n) < 10 ? 2 : 0).replace('.', ',')} км²`;
+      document.getElementById('seekLeft').textContent = zone ? km2(stops.length) : `${stops.length} ост.`;
       document.getElementById('seekLeftPct').textContent = `кварталов: ${alive.length} из ${QUARTERS.length}`;
-      document.getElementById('seekBar').style.width = `${(stops.length / HIDE_STOPS.length) * 100}%`;
+      document.getElementById('seekBar').style.width = `${(stops.length / candidates().length) * 100}%`;
       document.getElementById('seekStops').textContent = alive.length && alive.length <= 7
         ? `Остались: ${quarterNames(alive)}`
-        : `Возможных остановок: ${stops.length} из ${HIDE_STOPS.length}`;
+        : zone ? `Где он может быть: ${km2(stops.length)} из ${km2(candidates().length)}` : `Возможных остановок: ${stops.length} из ${HIDE_STOPS.length}`;
       const conflict = document.getElementById('seekConflict');
       conflict.classList.toggle('hidden', stops.length > 0);
       conflict.textContent = emptiedBy
         ? `После ответа №${emptiedBy} не осталось ни одной подходящей остановки. Какой-то из ответов неверный, удалите его.`
-        : 'Все подходящие остановки уже обысканы. Проверьте ответы.';
+        : zone ? 'Все подходящие места уже обысканы. Проверьте ответы.' : 'Все подходящие остановки уже обысканы. Проверьте ответы.';
 
       renderGameCard();
       renderSeekerForm();
@@ -3898,6 +3997,10 @@
 
     function drawStop(stop, highlight) {
       const [type, lat, lng] = stop;
+      if (type === 'z') {
+        L.circleMarker([lat, lng], { renderer: stopRenderer, pane: 'stops', radius: 2.5, weight: 0, interactive: false, fillColor: highlight ? '#fbbf24' : '#2dd4bf', fillOpacity: 0.8 }).addTo(seekLayer);
+        return;
+      }
       L.circleMarker([lat, lng], {
         renderer: stopRenderer, pane: 'stops', radius: type === 'b' ? 4.5 : 7, weight: 1, color: '#0d1117',
         fillColor: highlight ? '#fbbf24' : type === 'm' ? '#f87171' : type === 'c' ? '#c084fc' : '#e6edf3', fillOpacity: 0.95
@@ -3950,7 +4053,11 @@
       }
       if (gameOver()) {
         const [, lat, lng, name] = secretStop();
-        L.circle([lat, lng], { radius: activeRadius, interactive: false, color: '#ff4b2a', weight: 2.5, fillOpacity: 0.15 }).addTo(seekLayer);
+        if (isZone()) {
+          const stop = HIDE_STOPS[secretIndex()];
+          L.circle([stop[1], stop[2]], { radius: ZONE_RADIUS, interactive: false, color: '#fbbf24', weight: 2, dashArray: '4, 6', fill: false }).addTo(seekLayer);
+        }
+        L.circle([lat, lng], { radius: isZone() ? ZONE_FOUND : activeRadius, interactive: false, color: '#ff4b2a', weight: 2.5, fillOpacity: 0.15 }).addTo(seekLayer);
         L.circleMarker([lat, lng], { radius: 9, color: '#ffffff', weight: 3, fillColor: '#ff4b2a', fillOpacity: 1 })
           .bindTooltip(escapeHtml(name), { permanent: true, direction: 'top', offset: [0, -10] }).addTo(seekLayer);
         return;
@@ -4063,9 +4170,12 @@
           : `<p class="text-sm font-bold text-[#e6edf3]">Настоящая игра</p>
             <p class="text-xs leading-snug text-[#c9d1d9]">Карта прячется на остановке, вы ездите по городу и ищете. Время настоящее, место с GPS, задания вживую. Остановка загадывается такая, куда отсюда можно доехать за 1 ч 15 мин.</p>
             <button type="button" data-seek="startreal" class="w-full py-3 px-3 rounded-lg text-sm font-bold bg-[#ff4b2a] hover:bg-[#e84020] text-white transition">Поехали</button>
+            <p class="text-xs leading-snug text-[#c9d1d9]">Прятки в зоне: он прячется не на остановке, а в любом месте в 400 м от неё. Найден, если вы в 40 м.</p>
+            <button type="button" data-seek="startzone" class="w-full py-3 px-3 rounded-lg text-sm font-bold bg-[#ff4b2a] hover:bg-[#e84020] text-white transition">Прятки в зоне</button>
             <button type="button" data-seek="check" class="w-full ${SEEK_OFF}">Сначала проверить телефон</button>
             <p class="pt-1 text-sm font-bold text-[#e6edf3]">Тренировка</p>
             <p class="text-xs leading-snug text-[#c9d1d9]">Та же игра, не выходя из дома: время на дорогу считает карта.</p><button type="button" data-seek="start" class="w-full ${SEEK_OFF}">Сыграть на экране</button>
+            <button type="button" data-seek="startzonescreen" class="w-full ${SEEK_OFF}">Прятки в зоне на экране</button>
             <p class="pt-1 text-xs leading-snug text-[#c9d1d9]">Или прячется человек, а вы записываете его ответы.</p>
             <button type="button" data-seek="live" class="w-full ${SEEK_OFF}">Прячется человек</button>`;
         return;
@@ -4082,8 +4192,8 @@
           ${(game.carry || []).map((id) => `<button type="button" data-seek="lost" data-value="${id}" class="w-full ${SEEK_OFF}">${CARDS[id].name}: ${armedAction === `lost-${id}` ? `точно? +${LOST_MIN} мин прячущемуся` : 'не уберёг'}</button>`).join('')}
           ${game.extra ? `<p class="text-xs text-amber-200 tabular-nums">Штрафы: +${fmtMin(game.extra)}</p>` : ''}
           <p class="text-[11px] leading-snug text-[#8b949e]">${game.real
-            ? `Он стоит на остановке. Доедете до неё, нажмите «Он здесь?». ${escapeHtml(gpsNote || (meNow() ? `GPS работает, точность ${Math.round(me.acc)} м.` : ''))}`
-            : 'Прячущийся ждёт у своей остановки. Зону карта не объявляет: проверяйте вопросами, потом ищите.'}</p>
+            ? `${isZone() ? 'Он в 400 м от одной из остановок. Подойдёте на 40 м, нажмите «Он здесь?».' : 'Он стоит на остановке. Доедете до неё, нажмите «Он здесь?».'} ${escapeHtml(gpsNote || (meNow() ? `GPS работает, точность ${Math.round(me.acc)} м.` : ''))}`
+            : isZone() ? 'Прячущийся в 400 м от одной из остановок. Зону карта не объявляет: проверяйте вопросами, потом ищите.' : 'Прячущийся ждёт у своей остановки. Зону карта не объявляет: проверяйте вопросами, потом ищите.'}</p>
           ${game.real ? `<button type="button" data-seek="pause" class="w-full ${SEEK_OFF}">${game.pausedAt ? 'Продолжить' : 'Пауза'}</button>` : ''}
           <button type="button" data-seek="giveup" class="w-full ${SEEK_OFF}">${armedAction === 'giveup' ? 'Точно показать ответ?' : 'Сдаться'}</button>`;
         return;
@@ -4106,14 +4216,15 @@
       const { draft } = seek;
       const type = QUESTION_TYPES[draft.type];
       document.getElementById('seekTypes').innerHTML = Object.entries(QUESTION_TYPES).map(([key, t]) =>
-        `<button type="button" data-seek="type" data-value="${key}" aria-pressed="${key === draft.type}" class="${key === draft.type ? SEEK_ON : SEEK_OFF}${gameOn() && cardsOn() && cardsOn().memory && cardsOn().off === categoryOf(key) ? ' opacity-40 line-through' : ''}${typeUsedUp(key) ? ' opacity-40 line-through' : ''}">${t.label}${cardsOn() && CATEGORIES[categoryOf(key)].draw[1] > 1 ? ' • 2 карты' : ''}</button>`).join('');
+        `<button type="button" data-seek="type" data-value="${key}" aria-pressed="${key === draft.type}" class="${key === draft.type ? SEEK_ON : SEEK_OFF}${gameOn() && cardsOn() && cardsOn().memory && cardsOn().off === categoryOf(key) ? ' opacity-40 line-through' : ''}${typeUsedUp(key) ? ' opacity-40 line-through' : ''}">${t.label}${cardsOn() && CATEGORIES[categoryOf(key)].draw[1] > 1 ? ' • 2 карты' : ''}</button>`).join('')
+        + (isZone() ? '<button type="button" disabled class="' + SEEK_OFF + ' opacity-40 cursor-not-allowed">Фото • скоро</button>' : '');
 
       const usedOption = (field, value) => askedBefore({ ...currentQuestion(), [field]: value });
       const choice = (field, items, cols) => `<div class="grid ${cols} gap-1.5">${items.map(([value, label]) =>
         `<button type="button" data-seek="${field}" data-value="${value}" aria-pressed="${String(value) === String(draft[field])}" class="${String(value) === String(draft[field]) ? SEEK_ON : SEEK_OFF}${usedOption(field, value) ? ' opacity-40 line-through' : ''}">${label}</button>`).join('')}</div>`;
       const choices = {
-        radar: () => choice('r', RADAR_RADII.map((r) => [r, fmtKm(r)]), 'grid-cols-3'),
-        thermo: () => choice('d', THERMO_DISTS.map((d) => [d, fmtKm(d)]), 'grid-cols-4'),
+        radar: () => choice('r', radarRadii().map((r) => [r, fmtKm(r)]), isZone() ? 'grid-cols-4' : 'grid-cols-3'),
+        thermo: () => choice('d', thermoDists().map((d) => [d, fmtKm(d)]), isZone() ? 'grid-cols-5' : 'grid-cols-4'),
         landmark: () => choice('lm', Object.entries(LANDMARKS).map(([k, l]) => [k, l.name]), 'grid-cols-2'),
         compass: () => choice('ax', [['ns', 'Север – юг'], ['ew', 'Запад – восток']], 'grid-cols-2'),
         places: () => choice('set', Object.entries(PLACE_SETS).map(([k, s]) => [k, s.name]), 'grid-cols-2')
@@ -4177,7 +4288,7 @@
             <a href="https://www.google.com/maps/dir/?api=1&destination=${seek.pin.join(',')}&travelmode=transit" target="_blank" rel="noopener" class="block text-center ${SEEK_OFF}">Маршрут</a></div>` : ''}
           <button type="button" data-seek="search" ${away || nextSearch ? 'disabled' : ''} class="w-full ${SEEK_OFF} disabled:opacity-40">${nextSearch ? `Проверка снова через ${nextSearch} мин` : `Он здесь, в ${REAL_RADIUS} м от меня?`}</button>`;
         answer = boxed(`${curseBox()}${askText}${askBtn}${realExtra}
-          ${seek.game.real ? '' : `<button type="button" data-seek="search" class="w-full ${SEEK_OFF}">Искать в ${SEARCH_RADIUS} м от пина • ${doors}${fmtMin(road + SEARCH_MIN)}</button>`}`);
+          ${seek.game.real ? '' : `<button type="button" data-seek="search" class="w-full ${SEEK_OFF}">Искать в ${searchRadius()} м от пина • ${doors}${fmtMin(road + SEARCH_MIN)}</button>`}`);
       } else if (draftReady()) {
         answer = boxed(`${askText}
           <button type="button" data-seek="copy" class="w-full ${SEEK_OFF}">Скопировать вопрос</button>
@@ -4338,18 +4449,20 @@
         return;
       } else if (action === 'remove') {
         seek.questions.splice(Number(value), 1);
-      } else if (action === 'start') {
-        if (confirmTwice('start', seek.questions.length > 0 && !seek.game)) {
+      } else if (action === 'start' || action === 'startzonescreen') {
+        if (confirmTwice(action, seek.questions.length > 0 && !seek.game)) {
           const salt = Math.random().toString(36).slice(2);
+          const zone = action === 'startzonescreen';
+          const stop = Math.floor(Math.random() * HIDE_STOPS.length);
           seek = {
             ...newSeek(),
-            game: { key: btoa(`${salt}:${Math.floor(Math.random() * HIDE_STOPS.length)}`), at: [startPoint.lat, startPoint.lng], clock: 0, searches: [], status: 'play', cards: newCards(), curse: null, log: [], reveal: [] }
+            game: { key: zone ? zoneKey(salt, stop) : btoa(`${salt}:${stop}`), zone, at: [startPoint.lat, startPoint.lng], clock: 0, searches: [], status: 'play', cards: newCards(), curse: null, log: [], reveal: [] }
           };
           fitToPolygon();
-          showToast('Остановка загадана. Задавайте вопрос');
+          showToast(zone ? 'Он спрятался в 400 м от одной из остановок. Задавайте вопрос' : 'Остановка загадана. Задавайте вопрос');
         }
-      } else if (action === 'startreal') {
-        startRealHere();
+      } else if (action === 'startreal' || action === 'startzone') {
+        startRealHere(action === 'startzone');
         return;
       } else if (action === 'live') {
         seek.live = true;

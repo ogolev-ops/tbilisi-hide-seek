@@ -339,7 +339,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-            <span class="text-[11px] font-bold text-amber-300 uppercase tracking-wide">Старт: парк Мзиури</span>
+            <span class="text-[11px] font-bold text-amber-300 uppercase tracking-wide">Старт: Вокзальная площадь</span>
           </div>
           <div id="startCoordsText" class="text-[10.5px] text-amber-100/80 tabular-nums mt-0.5">—</div>
         </div>
@@ -353,7 +353,7 @@
       </div>
 
       <p class="judge-only text-[10px] leading-snug text-[#8b949e]">
-        Старт у парка Мзиури • Единый радиус для всех якорей • Привязка к названному в начале раунда
+        Старт у метро «Вокзальная площадь» • Единый радиус для всех якорей • Привязка к названному в начале раунда
       </p>
     </div>
 
@@ -633,9 +633,10 @@
 
     let turfPolygon = null;
     let turfBoundaryLine = null;
-    // СТАРТ — парк Мзиури. В настоящей игре старт берётся с GPS, а это место — на случай, если GPS молчит
-    const START_NAME = 'Парк Мзиури';
-    const startPoint = { lat: 41.71173, lng: 44.77190 };
+    // СТАРТ — метро «Вокзальная площадь»: остановки вокруг почти поровну во все стороны (45% севернее, 58% восточнее),
+    // в среднем 4,9 км, до самой дальней 9,6 км, и тут пересекаются обе линии. В настоящей игре старт берётся с GPS
+    const START_NAME = 'М: Вокзальная площадь';
+    const startPoint = { lat: 41.72254, lng: 44.79777 };
 
     const activeRadius = 600; // радиус зоны в метрах (диаметр 1200 м)
     let currentMode = 'anchors';
@@ -1095,7 +1096,7 @@
         <div style="min-width:195px;font-family:'Inter',sans-serif;">
           <div style="font-size:13px;font-weight:800;color:#fbbf24;margin-bottom:4px;">★ Точка СТАРТА</div>
           <div style="font-size:11.5px;color:#c9d1d9;line-height:1.5;">
-            ${START_NAME}. В настоящей игре старт там, где вы нажали «Поехали».
+            ${START_NAME}. Здесь пересекаются обе линии метро, остановки вокруг почти поровну во все стороны. В настоящей игре старт там, где вы нажали «Поехали».
             <div style="margin-top:4px;color:#8b949e;font-variant-numeric:tabular-nums;">
               ${startPoint.lat.toFixed(5)}, ${startPoint.lng.toFixed(5)}
             </div>

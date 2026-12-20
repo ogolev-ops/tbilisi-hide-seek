@@ -2861,6 +2861,14 @@
     // Отдельный слой выше границы зоны, иначе её заливка перехватывает нажатия на остановки
     map.createPane('stops').style.zIndex = 450;
     const stopRenderer = L.canvas({ pane: 'stops', padding: 0.3, tolerance: 8 });
+    // Станции метро видны всегда, маленькими точками: по ним удобно планировать дорогу
+    map.createPane('metro').style.zIndex = 440;
+    const metroRenderer = L.canvas({ pane: 'metro', padding: 0.3, tolerance: 6 });
+    const metroLayer = L.layerGroup().addTo(map);
+    [...new Map(METRO_STATIONS.map((st) => [st.name, st])).values()].forEach((st) => {
+      L.circleMarker([st.lat, st.lng], { renderer: metroRenderer, pane: 'metro', radius: 3.5, weight: 1.5, color: '#0d1117', fillColor: '#f87171', fillOpacity: 1 })
+        .bindPopup(`Метро «${escapeHtml(st.name.replace(/^М: /, ''))}»`).addTo(metroLayer);
+    });
     const pinMarker = L.marker([startPoint.lat, startPoint.lng], {
       draggable: true, autoPan: true, zIndexOffset: 2000, title: 'Ваш пин: отсюда задаются вопросы',
       icon: L.divIcon({
@@ -3395,9 +3403,11 @@
       [[41.72254, 44.79777], [41.72641, 44.78766], [41.72035, 44.77664], [41.72728, 44.76384], [41.72549, 44.74534], [41.72403, 44.73085], [41.72283, 44.71851]]
     ];
     const REACH = { limit: 75, walkKmh: 4.5, detour: 1.3, busWait: 12, busKmh: 12, metroWait: 8, metroStep: 2.2, transfer: 500 };
-    function reachMinutes(from) {
-      const R = REACH;
-      const walkMin = (m) => ((m * R.detour) / 1000 / R.walkKmh) * 60;
+    // Сеть один раз: узлы — остановки с маршрутами и станции метро, пересадки пешком до REACH.transfer
+    const reachWalk = (m) => ((m * REACH.detour) / 1000 / REACH.walkKmh) * 60;
+    let reachNet = null;
+    function reachNetwork() {
+      if (reachNet) return reachNet;
       const nodes = BUS_ROUTES_AT.map(([lat, lng]) => [lat, lng]);
       const lines = new Map();
       BUS_ROUTES_AT.forEach(([, , list], i) => list.split(' ').forEach((r) => {
@@ -3407,8 +3417,18 @@
       const metro = METRO_LINES.map((line) => line.map((p) => nodes.push(p) - 1));
       const xy = nodes.map(toXY);
       const gap = (i, j) => Math.hypot(xy[i][0] - xy[j][0], xy[i][1] - xy[j][1]);
-      const near = nodes.map((_, i) => nodes.map((__, j) => [j, gap(i, j)]).filter(([j, d]) => d <= R.transfer && j !== i));
-      let best = nodes.map((p) => walkMin(planar(from, p)));
+      const near = nodes.map((_, i) => nodes.map((__, j) => [j, gap(i, j)]).filter(([j, d]) => d <= REACH.transfer && j !== i));
+      reachNet = { nodes, lines, metro, gap, near };
+      return reachNet;
+    }
+    // Минуты от точки до каждого узла сети; последние несколько точек помним
+    const reachCache = new Map();
+    function reachFrom(from) {
+      const id = `${from[0]},${from[1]}`;
+      if (reachCache.has(id)) return reachCache.get(id);
+      const R = REACH;
+      const { nodes, lines, metro, gap, near } = reachNetwork();
+      let best = nodes.map((p) => reachWalk(planar(from, p)));
       for (let round = 0; round < 3; round++) {
         const next = [...best];
         lines.forEach((stops) => stops.forEach((t) => stops.forEach((s) => {
@@ -3419,9 +3439,20 @@
           const v = best[s] + R.metroWait + Math.abs(i - j) * R.metroStep;
           if (v < next[t]) next[t] = v;
         })));
-        best = next.map((v, i) => near[i].reduce((m, [j, d]) => Math.min(m, next[j] + walkMin(d)), v));
+        best = next.map((v, i) => near[i].reduce((m, [j, d]) => Math.min(m, next[j] + reachWalk(d)), v));
       }
-      return HIDE_STOPS.map((s) => nodes.reduce((m, p, i) => Math.min(m, best[i] + walkMin(planar(p, [s[1], s[2]]))), walkMin(planar(from, [s[1], s[2]]))));
+      if (reachCache.size >= 6) reachCache.delete(reachCache.keys().next().value);
+      reachCache.set(id, best);
+      return best;
+    }
+    // Сколько минут от from до to: пешком или по сети, что быстрее
+    function reachTo(from, to) {
+      const best = reachFrom(from);
+      const { nodes } = reachNetwork();
+      return nodes.reduce((m, p, i) => Math.min(m, best[i] + reachWalk(planar(p, to))), reachWalk(planar(from, to)));
+    }
+    function reachMinutes(from) {
+      return HIDE_STOPS.map((s) => reachTo(from, [s[1], s[2]]));
     }
     // Загадать остановку, до которой от старта не дольше REACH.limit минут
     function reachableSecret(from) {
@@ -3719,7 +3750,7 @@
     }
 
     // ----- Дорога. Возвращает false, если по пути высадили картой «Разворот»
-    const walkMinutes = (from, to) => Math.round(((map.distance(from, to) * 1.3) / 1000 / 4.5) * 60);
+    const walkMinutes = (from, to) => Math.round(reachWalk(planar(from, to)));
     const tripMinutes = (from, to) => (curseIs('hangman') ? walkMinutes(from, to) : travelMinutes(from, to));
     const byTransit = (from, to) => !curseIs('hangman') && travelMinutes(from, to) < walkMinutes(from, to);
     function travelToPin() {
@@ -4003,10 +4034,8 @@
     const SEARCH_RADIUS = 200;
 
     // Грубая оценка дороги: пешком или 5 минут ожидания и транспорт 18 км/ч; улицы на 30% длиннее прямой
-    function travelMinutes(from, to) {
-      const km = (map.distance(from, to) * 1.3) / 1000;
-      return Math.round(Math.min((km / 4.5) * 60, 5 + (km / 18) * 60));
-    }
+    // Дорога ищущих в игре на экране — по той же сети, что и у прячущегося: автобус ждём 12 минут и едем 12 км/ч, метро ждём 8 минут
+    const travelMinutes = (from, to) => Math.round(reachTo(from, to));
     const roadMinutes = () => tripMinutes(seek.game.at, seek.pin);
     // Пин можно двигать свободно: дорога считается, только когда вы там что-то делаете
     const fmtMin = (m) => (m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${m % 60} мин`);

@@ -2909,7 +2909,7 @@
       cairn: { n: 0, real: 1, worth: 7, curse: true, name: 'Каменная башня', cost: 'сложить башню', text: 'До следующего вопроса сложите башню из стольких же камней.' },
       lemon: { n: 0, real: 1, worth: 8, curse: true, name: 'Лимонный оберег', cost: 'сбросить усиление', text: 'До следующего вопроса найдите лимон и прикрепите к одежде. Отвалится до конца партии: +45 мин прячущемуся.' },
       egg: { n: 0, real: 1, worth: 8, curse: true, name: 'Яйцо-напарник', cost: 'сбросить 2 карты', text: 'До следующего вопроса раздобудьте яйцо и берегите его. Треснет до конца партии: +45 мин прячущемуся.' },
-      right: { n: 0, real: 1, worth: 7, curse: true, name: 'Только направо', cost: 'сбросить карту', text: '40 минут пешком на перекрёстках можно поворачивать только направо.' },
+      right: { n: 0, real: 0, worth: 7, curse: true, name: 'Только направо', cost: 'сбросить карту', text: '40 минут пешком на перекрёстках можно поворачивать только направо.' },
       urban: { n: 0, real: 1, worth: 8, curse: true, name: 'Городской исследователь', cost: 'сбросить 2 карты', text: 'До конца партии нельзя спрашивать в транспорте и на станциях метро.' },
       chalice: { n: 2, real: 1, worth: 4, curse: true, name: 'Переполненная чаша', cost: 'сбросить карту', text: 'Следующие три вопроса прячущийся выбирает из большего числа карт.' }
     };
@@ -2997,7 +2997,8 @@
     const PLACE_SLACK = 150; // насколько пин может отличаться от вашего места
     const SKIP_MIN = 20;
     const LOST_MIN = 45;
-    const CARS = ['Toyota Prius 2012 года', 'Ford Fusion 2016 года', 'Hyundai Elantra 2018 года', 'Toyota Camry 2015 года', 'Subaru Forester 2014 года', 'Honda Fit 2010 года'];
+    // Машина прячущегося: обычная для Тбилиси, примерно $12–25 тысяч. Дороже найти можно минут за 10–30 и в частном секторе
+    const CARS = ['Toyota Camry 2018 года, около $18 000', 'Toyota RAV4 2019 года, около $24 000', 'Hyundai Tucson 2019 года, около $20 000', 'Mercedes-Benz E-класса 2014 года, около $17 000', 'Lexus RX 2013 года, около $22 000', 'Kia Sportage 2020 года, около $21 000', 'Subaru Outback 2018 года, около $16 000', 'Toyota Prius 2017 года, около $13 000'];
     const isReal = () => Boolean(seek.game && seek.game.real);
     const searchRadius = () => (isReal() ? REAL_RADIUS : SEARCH_RADIUS);
     let me = null; // { pos, acc, at } — последнее место с GPS
@@ -3089,6 +3090,7 @@
     function refreshPanel() {
       if (!isReal() || !gameOn() || appRole !== 'seeker' || pointerDown) return;
       syncClock();
+      if (checkPending()) return;
       const hadCurse = seek.game.curse;
       tickCurse();
       saveSeek();
@@ -3100,6 +3102,7 @@
       renderSeekerForm();
     }
     setInterval(refreshPanel, 15000);
+    setInterval(() => { if (appRole === 'seeker' && !pointerDown) checkPending(); }, 5000);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         hiddenSince = Date.now();
@@ -3398,7 +3401,7 @@
       const share = stops.filter((s) => test(question, infoOf(s)) === truth).length / stops.length;
       // Хорошие карты придерживают до опасных вопросов
       if (share > 0.6 || Math.random() > (stops.length <= 80 ? 0.8 : 0.35)) return null;
-      const others = CATEGORIES[categoryOf(question.type)].types.flatMap((t) => variantsOf(t, seek.pin)).filter((q) => {
+      const others = CATEGORIES[categoryOf(question.type)].types.flatMap((t) => variantsOf(t, question.p || seek.pin)).filter((q) => {
         const { block, once } = QUESTION_TYPES[q.type];
         return !sameQuestion(q, question) && !repeatsOf(q) && !bans.some((b) => sameQuestion(b, q))
           && (q.type === 'places' || !block || !block(q)) && !(once && seek.questions.some((x) => x.type === q.type));
@@ -3606,12 +3609,47 @@
       const { game } = seek;
       if (!travelToPin()) return null;
       if (!game.real) game.clock += ANSWER_MIN;
-      let question = currentQuestion();
+      const question = currentQuestion();
+      if (question.type === 'thermo') delete seek.draft.a;
+      return answerQuestion(question);
+    }
+    // В настоящей игре прячущийся отвечает не сразу, а в течение 5 минут, как в оригинале.
+    // Пока ответа нет, новый вопрос задать нельзя; ехать и проверять «Он здесь?» можно
+    const REAL_ANSWER_MS = [60000, 300000];
+    const playedMs = () => (seek.game.pausedAt || Date.now()) - seek.game.startedAt;
+    function askReal() {
+      const { game } = seek;
+      if (!travelToPin()) return false;
+      const question = currentQuestion();
+      if (question.type === 'thermo') delete seek.draft.a;
+      const [lo, hi] = REAL_ANSWER_MS;
+      game.pending = { question, due: playedMs() + lo + Math.random() * (hi - lo) };
+      return true;
+    }
+    function checkPending() {
+      const { game } = seek;
+      if (!gameOn() || !game.real || !game.pending || game.pausedAt || playedMs() < game.pending.due) return false;
+      const { question: asked } = game.pending;
+      delete game.pending;
+      syncClock();
+      const before = aliveQuarters(remainingStops().stops).length;
+      const question = answerQuestion(asked);
+      game.revealAnswer = true;
+      saveSeek();
+      renderSeeker();
+      const out = before - aliveQuarters(remainingStops().stops).length;
+      showToast(`Ответ: ${QUESTION_TYPES[question.type].label.replace('?', '')}: ${answerText(question)}${out ? `. Погасло кварталов: ${out}` : ''}${game.took ? `. Он взял ${cardCount(game.took)}` : ''}`);
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      return true;
+    }
+    function answerQuestion(asked) {
+      const { game } = seek;
+      let question = asked;
       const cards = cardsOn();
       if (curseIs('troll')) endCurse('Вопрос у моста задан, проклятие снято.');
       const reply = cards ? respondTo(question) : null;
       if (reply && reply.id === 'veto') {
-        noteCard('veto', `«${questionName(question)}»: ответа не будет. Повтор этого вопроса даст прячущемуся вдвое больше карт.`);
+        noteCard('veto', `«${questionName(question)}»: ответа не будет, вопрос считается заданным.`);
         question = { ...question, v: null };
       } else {
         if (reply) {
@@ -3623,7 +3661,6 @@
       question.t = game.clock;
       const { draw, keep, rounds } = drawFor(question);
       seek.questions.push(question);
-      if (question.type === 'thermo') delete seek.draft.a;
       game.took = 0;
       if (cards && question.v !== null) {
         game.took = keep * rounds;
@@ -3639,6 +3676,7 @@
     const nearestBridge = (p) => BRIDGES.reduce((best, b) => (planar(p, b) < planar(p, best) ? b : best));
     // Почему вопрос сейчас закрыт картой
     function cardBlock(question, planning) {
+      if (gameOn() && seek.game.pending && !planning) return `Ждём ответ на «${questionName(seek.game.pending.question)}». Прячущийся отвечает в течение 5 минут, пока можно ехать.`;
       const cards = cardsOn();
       const away = planning ? '' : placeBlock();
       if (away) return away;
@@ -4278,6 +4316,12 @@
         showToast(`Записано: ${answerText(question)}`);
       } else if (action === 'ask') {
         if (!draftReady() || !gameOn()) return;
+        if (seek.game.real) {
+          if (askReal()) showToast('Вопрос отправлен. Ответ придёт в течение 5 минут');
+          saveSeek();
+          renderSeeker();
+          return;
+        }
         const before = aliveQuarters(remainingStops().stops).length;
         const question = askMap();
         hidePanel();

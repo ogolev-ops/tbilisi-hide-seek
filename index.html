@@ -2788,7 +2788,7 @@
         ask: (q) => `Совпадение: мы на ${isRightBank(q.p) ? 'правом берегу Куры (Ваке, Сабуртало)' : 'левом берегу Куры (Глдани, Исани)'}. Твоя остановка на том же берегу?`
       }
     };
-    const answerText = (q) => (q.v === null ? 'Вето, ответа нет' : QUESTION_TYPES[q.type].options(q)[q.v]);
+    const answerText = (q) => (q.v === null ? (q.banned ? 'Запрещён «Выжатым мозгом», ответа нет' : 'Вето, ответа нет') : QUESTION_TYPES[q.type].options(q)[q.v]);
     const answerColor = (q) => (q.type === 'places' || q.v === null ? 'text-amber-300' : q.v === 0 ? 'text-emerald-300' : 'text-red-300');
     const RADAR_RADII = [600, 1000, 2000, 3000, 5000, 8000];
     // Термометры: пешком за 3–4 минуты, пешком подольше или автобусом, автобусом, метро
@@ -2952,7 +2952,7 @@
       hangman: { n: 3, real: 2, worth: 8, curse: true, name: 'Виселица', cost: 'сбросить 2 карты', text: 'Отгадайте слово из 5 букв. До этого нельзя задавать вопросы и садиться в транспорт.' },
       tumble: { n: 3, real: 2, worth: 7, curse: true, name: 'Бесконечный бросок', cost: 'кубик: на 5 и 6 карта сгорает', text: 'До следующего вопроса выбросьте 5 или 6. Каждый бросок 3 минуты.' },
       memory: { n: 2, real: 2, worth: 8, curse: true, name: 'Дырявая память', cost: 'сбросить бонус времени', text: 'До конца партии одна случайная группа вопросов закрыта. После каждого вопроса группа меняется.' },
-      brain: { n: 2, real: 1, worth: 7, curse: true, name: 'Выжатый мозг', cost: 'сбросить всю руку', text: 'Три вопроса запрещены до конца партии.' },
+      brain: { n: 2, real: 1, worth: 7, curse: true, name: 'Выжатый мозг', cost: 'сбросить всю руку', text: 'Три вопроса запрещены до конца партии. Какие — не говорится: на запрещённый ответа нет, карты прячущийся берёт.' },
       car: { n: 0, real: 2, worth: 8, curse: true, name: 'Роскошная машина', cost: 'показать свою машину', text: 'До следующего вопроса сфотографируйте машину дороже той, что у прячущегося.' },
       bird: { n: 0, real: 1, worth: 7, curse: true, name: 'Птичий оператор', cost: 'снять птицу', text: 'До следующего вопроса снимите птицу без перерыва столько же секунд, сколько прячущийся.' },
       cairn: { n: 0, real: 1, worth: 7, curse: true, name: 'Каменная башня', cost: 'сложить башню', text: 'До следующего вопроса сложите башню из стольких же камней.' },
@@ -3551,11 +3551,13 @@
             return Math.max(...options(q).map((_, v) => stops.filter((s) => test(q, infoOf(s)) === v).length));
           };
           const open = CATEGORIES[c].types.flatMap((t) => variantsOf(t, game.at))
-            .filter((q) => q.type === 'places' || !QUESTION_TYPES[q.type].block || !QUESTION_TYPES[q.type].block(q));
+            .filter((q) => !askedBefore(q) && (q.type === 'places' || !QUESTION_TYPES[q.type].block || !QUESTION_TYPES[q.type].block(q)));
+          if (!open.length) return null;
           return open.map((q) => [uneven(q), q]).sort((a, b) => a[0] - b[0])[0][1];
-        });
+        }).filter(Boolean);
+        if (!cards.bans.length) return false;
         cards.hand = [];
-        return cast(null, `До конца партии нельзя спрашивать: ${cards.bans.map(questionName).join('; ')}.`);
+        return cast(null, 'Прячущийся запретил три вопроса из разных групп, какие — не скажет. На запрещённый вопрос ответа не будет, он считается заданным, а карты прячущийся возьмёт.');
       }
       if (id === 'chalice') {
         if (spare < 1 || cards.chalice) return false;
@@ -3696,8 +3698,13 @@
       let question = asked;
       const cards = cardsOn();
       if (curseIs('troll')) endCurse('Вопрос у моста задан, проклятие снято.');
-      const reply = cards ? respondTo(question) : null;
-      if (reply && reply.id === 'veto') {
+      // «Выжатый мозг»: запреты скрыты. Запрещённый вопрос остаётся без ответа, считается заданным, а карты прячущийся берёт
+      const banned = Boolean(cards && cards.bans.some((b) => sameQuestion(b, question)));
+      const reply = cards && !banned ? respondTo(question) : null;
+      if (banned) {
+        noteCard('brain', `«${questionName(question)}» был запрещён «Выжатым мозгом»: ответа нет, вопрос считается заданным, карты прячущийся взял.`);
+        question = { ...question, v: null, banned: true };
+      } else if (reply && reply.id === 'veto') {
         noteCard('veto', `«${questionName(question)}»: ответа не будет, вопрос считается заданным.`);
         question = { ...question, v: null };
       } else {
@@ -3711,7 +3718,7 @@
       const { draw, keep, rounds } = drawFor(question);
       seek.questions.push(question);
       game.took = 0;
-      if (cards && question.v !== null) {
+      if (cards && (question.v !== null || question.banned)) {
         game.took = keep * rounds;
         for (let i = 0; i < rounds; i++) takeCards(draw, keep);
         if (cards.chalice) cards.chalice -= 1;
@@ -3737,7 +3744,6 @@
         if (planar(seek.pin, [metro.lat, metro.lng]) < REAL_RADIUS) return '«Городской исследователь»: отойдите от станции метро хотя бы на 100 м.';
       }
       if (cards.memory && cards.off === categoryOf(question.type)) return `«Дырявая память»: группа «${CATEGORIES[cards.off].name}» закрыта до следующего вопроса.`;
-      if (cards.bans.some((b) => sameQuestion(b, question))) return '«Выжатый мозг»: этот вопрос запрещён до конца партии.';
       if (curseIs('troll')) {
         const dist = planar(seek.pin, nearestBridge(seek.pin));
         if (dist > BRIDGE_RADIUS) return `«Тролль под мостом»: поставьте пин у моста. До ближайшего ${fmtKm(dist)}.`;

@@ -339,7 +339,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-            <span class="text-[11px] font-bold text-amber-300 uppercase tracking-wide">Старт: Грмагеле</span>
+            <span class="text-[11px] font-bold text-amber-300 uppercase tracking-wide">Старт: Вокзальная площадь</span>
           </div>
           <div id="startCoordsText" class="text-[10.5px] text-amber-100/80 tabular-nums mt-0.5">—</div>
         </div>
@@ -353,7 +353,7 @@
       </div>
 
       <p class="judge-only text-[10px] leading-snug text-[#8b949e]">
-        Старт у метро «Грмагеле» • Единый радиус для всех якорей • Привязка к названному в начале раунда
+        Старт у метро «Вокзальная площадь» • Единый радиус для всех якорей • Привязка к названному в начале раунда
       </p>
     </div>
 
@@ -622,10 +622,10 @@
 
     let turfPolygon = null;
     let turfBoundaryLine = null;
-    // СТАРТ — станция метро «Грмагеле»: самый ровный разброс времени в пути до окраинных зон
-    // (26–48 минут до 15 окраинных точек набора «Баланс» 600 м, суббота, 10:00–11:20, метро + автобус + пешком).
-    const START_NAME = 'М: Грмагеле';
-    const startPoint = { lat: 41.76497, lng: 44.78996 };
+    // СТАРТ — метро «Вокзальная площадь»: из 22 станций у неё ближе всего самая дальняя из 726 остановок
+    // (9,6 км по прямой, в среднем 4,9 км), и там пересекаются обе линии метро.
+    const START_NAME = 'М: Вокзальная площадь';
+    const startPoint = { lat: 41.72254, lng: 44.79777 };
 
     const activeRadius = 600; // радиус зоны в метрах (диаметр 1200 м)
     let currentMode = 'anchors';
@@ -1085,7 +1085,7 @@
         <div style="min-width:195px;font-family:'Inter',sans-serif;">
           <div style="font-size:13px;font-weight:800;color:#fbbf24;margin-bottom:4px;">★ Точка СТАРТА</div>
           <div style="font-size:11.5px;color:#c9d1d9;line-height:1.5;">
-            ${START_NAME}. До окраинных зон отсюда примерно одинаково долго: 26–48 минут на транспорте.
+            ${START_NAME}. Здесь пересекаются обе линии метро, а до самой дальней остановки 9,6 км по прямой.
             <div style="margin-top:4px;color:#8b949e;font-variant-numeric:tabular-nums;">
               ${startPoint.lat.toFixed(5)}, ${startPoint.lng.toFixed(5)}
             </div>
@@ -3788,7 +3788,7 @@
             <p class="text-xs leading-snug text-[#c9d1d9]">Отправьте вопрос прячущемуся и отметьте здесь его ответ. Карта сама не отвечает.</p>
             <button type="button" data-seek="start" class="w-full ${SEEK_OFF}">${armedAction === 'start' ? 'Стереть ответы и начать?' : 'Играть против карты'}</button>`
           : `<p class="text-sm font-bold text-[#e6edf3]">Настоящая игра</p>
-            <p class="text-xs leading-snug text-[#c9d1d9]">Карта прячется на остановке, вы ездите по городу и ищете. Время настоящее, место с GPS, задания вживую. Начинайте у метро «Грмагеле».</p>
+            <p class="text-xs leading-snug text-[#c9d1d9]">Карта прячется на остановке, вы ездите по городу и ищете. Время настоящее, место с GPS, задания вживую. Начинайте у метро «Вокзальная площадь».</p>
             <button type="button" data-seek="startreal" class="w-full py-3 px-3 rounded-lg text-sm font-bold bg-[#ff4b2a] hover:bg-[#e84020] text-white transition">Поехали</button>
             <p class="pt-1 text-sm font-bold text-[#e6edf3]">Тренировка</p>
             <p class="text-xs leading-snug text-[#c9d1d9]">Та же игра, не выходя из дома: время на дорогу считает карта.</p><button type="button" data-seek="start" class="w-full ${SEEK_OFF}">Сыграть на экране</button>

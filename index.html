@@ -3456,6 +3456,36 @@
       fitToPolygon();
       showToast(`Задание дня ${date.slice(8)}.${date.slice(5, 7)}: старт с Вокзальной площади, время пошло`);
     }
+    // Солнце в Тбилиси на сегодня (по местной дате): играть надо при свете, в темноте прятаться слишком легко
+    function sunToday(alt = -0.833, now = Date.now()) {
+      const rad = Math.PI / 180;
+      const [lat, lng] = [41.7151, 44.8271];
+      const [y, mo, d] = new Date(now).toLocaleDateString('sv-SE', { timeZone: 'Asia/Tbilisi' }).split('-').map(Number);
+      const n = Math.round(Date.UTC(y, mo - 1, d, 12) / 86400000 + 2440587.5 - 2451545);
+      const j = n - lng / 360;
+      const m = (357.5291 + 0.98560028 * j) % 360;
+      const c = 1.9148 * Math.sin(m * rad) + 0.02 * Math.sin(2 * m * rad) + 0.0003 * Math.sin(3 * m * rad);
+      const l = (m + c + 180 + 102.9372) % 360;
+      const transit = 2451545 + j + 0.0053 * Math.sin(m * rad) - 0.0069 * Math.sin(2 * l * rad);
+      const decl = Math.asin(Math.sin(l * rad) * Math.sin(23.4397 * rad));
+      const w = Math.acos((Math.sin(alt * rad) - Math.sin(lat * rad) * Math.sin(decl)) / (Math.cos(lat * rad) * Math.cos(decl))) / (2 * Math.PI);
+      const ms = (jd) => (jd - 2440587.5) * 86400000;
+      return { rise: ms(transit - w), set: ms(transit + w) };
+    }
+    const tbilisiTime = (ms) => new Date(ms).toLocaleTimeString('ru-RU', { timeZone: 'Asia/Tbilisi', hour: '2-digit', minute: '2-digit' });
+    function daylightNote(now = Date.now()) {
+      const sun = sunToday(-0.833, now);
+      const light = sunToday(-6, now);
+      if (now < light.rise) return { warn: true, text: `Ещё темно, светает к ${tbilisiTime(light.rise)}, восход в ${tbilisiTime(sun.rise)}. В темноте спрятаться слишком легко, лучше начать утром.` };
+      const when = `Закат сегодня в ${tbilisiTime(sun.set)}, темно к ${tbilisiTime(light.set)}.`;
+      const left = light.set - now;
+      if (left <= 0) return { warn: true, text: `${when} Уже темно: в темноте спрятаться слишком легко. Лучше начать утром.` };
+      const h = Math.floor(left / 3600000);
+      const m = Math.floor((left % 3600000) / 60000);
+      const rest = `До темноты ${h ? `${h} ч ` : ''}${m} мин.`;
+      if (left < 4 * 3600000) return { warn: true, text: `${when} ${rest} Партия обычно идёт 3–4 часа и может не уложиться в светлое время.` };
+      return { warn: false, text: `${when} ${rest}` };
+    }
     let startingReal = false;
     function startRealHere(zone = false) {
       if (startingReal) return;
@@ -4292,6 +4322,7 @@
             <p class="text-xs leading-snug text-[#c9d1d9]">Отправьте вопрос прячущемуся и отметьте здесь его ответ. Карта сама не отвечает.</p>
             <button type="button" data-seek="start" class="w-full ${SEEK_OFF}">${armedAction === 'start' ? 'Стереть ответы и начать?' : 'Играть против карты'}</button>`
           : `<p class="text-sm font-bold text-[#e6edf3]">Настоящая игра</p>
+            ${(() => { const d = daylightNote(); return `<p class="text-xs leading-snug ${d.warn ? 'text-amber-300 font-semibold' : 'text-sky-200'}">☀ ${d.text}</p>`; })()}
             <p class="text-xs leading-snug text-[#c9d1d9]">Карта прячется на остановке, вы ездите по городу и ищете. Время настоящее, место с GPS, задания вживую. Остановка загадывается такая, куда отсюда можно доехать за 1 ч 15 мин.</p>
             <button type="button" data-seek="startreal" class="w-full py-3 px-3 rounded-lg text-sm font-bold bg-[#ff4b2a] hover:bg-[#e84020] text-white transition">Поехали</button>
             <p class="text-xs leading-snug text-[#c9d1d9]">Прятки в зоне: он прячется не на остановке, а в любом месте в 400 м от неё. Найден, если вы в 40 м.</p>

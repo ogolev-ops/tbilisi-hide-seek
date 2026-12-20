@@ -2510,6 +2510,21 @@
       const [p, q] = [toXY(a), toXY(b)];
       return Math.hypot(p[0] - q[0], p[1] - q[1]);
     };
+    // Расстояние до русла Куры по прямой, м
+    const kuraXY = KURA_LINE.map(toXY);
+    function kuraDist(point) {
+      const [x, y] = toXY(point);
+      let best = Infinity;
+      for (let i = 0; i + 1 < kuraXY.length; i++) {
+        const a = kuraXY[i];
+        const [dx, dy] = [kuraXY[i + 1][0] - a[0], kuraXY[i + 1][1] - a[1]];
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+        best = Math.min(best, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy));
+      }
+      return best;
+    }
+    let kuraLine = null;
+    const kuraRegion = (d) => turf.buffer(kuraLine || (kuraLine = turf.lineString(KURA_LINE.map(([lat, lng]) => [lng, lat]))), Math.max(1, d) / 1000, { units: 'kilometers', steps: 16 });
     const circleRegion = (center, radius) => {
       const [x, y] = toXY(center);
       return ringToFeature(Array.from({ length: 360 }, (_, i) => {
@@ -2662,6 +2677,7 @@
         lazy('height', () => heightAt(pos));
         lazy('metro', () => nearestMetro(pos));
         lazy('right', () => isRightBank(pos));
+        lazy('river', () => kuraDist(pos));
         lazy('quarter', () => quarterAt(pos));
         lazy('routes', () => routesNear(pos, STOP_BUS_RADIUS));
         stopInfoCache.set(stop, info);
@@ -2673,7 +2689,11 @@
       tv: { name: 'Телебашня', to: 'телебашне на Мтацминде', pos: [41.6958, 44.785] },
       chronicle: { name: 'Летопись Грузии', to: 'монументу «Летопись Грузии»', pos: [41.7706, 44.8104] },
       airport: { name: 'Аэропорт', to: 'аэропорту', pos: [41.6685, 44.9547] },
-      lisi: { name: 'Озеро Лиси', to: 'озеру Лиси', pos: [41.7439, 44.7345] }
+      lisi: { name: 'Озеро Лиси', to: 'озеру Лиси', pos: [41.7439, 44.7345] },
+      sea: { name: 'Тбилисское море', to: 'середине Тбилисского моря', pos: [41.742, 44.8547] },
+      sameba: { name: 'Самеба', to: 'собору Самеба', pos: [41.69755, 44.81652] },
+      dinamo: { name: 'Динамо Арена', to: 'стадиону «Динамо Арена»', pos: [41.72303, 44.7898] },
+      station: { name: 'Центральный вокзал', to: 'Центральному вокзалу', pos: [41.72128, 44.7995] }
     };
     const PLACE_SETS = {
       malls: {
@@ -2683,6 +2703,18 @@
       parks: {
         name: 'Парки', ask: 'парков',
         places: [['Парк Ваке', 41.7087, 44.7476], ['Парк Киквидзе', 41.7481, 44.7898], ['Дигомский лесопарк', 41.7683, 44.772], ['Парк Рике', 41.6931, 44.8103], ['Парк Згвисубани', 41.7771, 44.8156], ['Парк Навои, Варкетили', 41.6959, 44.8737]]
+      },
+      markets: {
+        name: 'Рынки', ask: 'рынков',
+        places: [['Дезертирский рынок', 41.72117, 44.79422], ['Рынок Дидубе', 41.75067, 44.77928], ['Рынок Навтлуги', 41.68401, 44.85325], ['Сухой мост', 41.70124, 44.80331], ['Рынок Кавтарадзе', 41.7221, 44.738]]
+      },
+      stadiums: {
+        name: 'Стадионы', ask: 'стадионов',
+        places: [['Динамо Арена', 41.72303, 44.7898], ['Стадион Месхи', 41.70981, 44.74627], ['Стадион Шевардени', 41.67467, 44.85988], ['Стадион Авчала', 41.7995, 44.79985], ['База «Динамо» в Дигоми', 41.76087, 44.77598]]
+      },
+      universities: {
+        name: 'Университеты', ask: 'университетов',
+        places: [['ТГУ, первый корпус', 41.70995, 44.77844], ['ТГУ, Сабуртало', 41.71707, 44.72138], ['Медицинский университет', 41.72716, 44.754], ['Университет Ильи', 41.71248, 44.7491], ['Аграрный университет', 41.80588, 44.76827], ['Кавказский университет', 41.77026, 44.80168]]
       }
     };
     const PLACE_RADIUS = 1000;
@@ -2728,6 +2760,13 @@
         region: (q) => circleRegion(LANDMARKS[q.lm].pos, Math.max(1, planar(q.p, LANDMARKS[q.lm].pos))),
         title: (q) => `${LANDMARKS[q.lm].name}, от нас ${fmtKm(planar(q.p, LANDMARKS[q.lm].pos))}`,
         ask: (q) => `Ориентир: твоя остановка ближе к ${LANDMARKS[q.lm].to}, чем мы? От нас ${fmtKm(planar(q.p, LANDMARKS[q.lm].pos))}.`
+      },
+      river: {
+        label: 'Кура', options: () => ['Ближе', 'Дальше'], key: () => '',
+        test: (q, s) => (s.river < kuraDist(q.p) ? 0 : 1),
+        region: (q) => kuraRegion(kuraDist(q.p)),
+        title: (q) => `Кура, от нас ${fmtKm(kuraDist(q.p))}`,
+        ask: (q) => `Кура: твоя остановка ближе к Куре, чем мы? От нас до реки по прямой ${fmtKm(kuraDist(q.p))}.`
       },
       compass: {
         label: 'Сторона света', options: (q) => (q.ax === 'ns' ? ['Севернее', 'Южнее'] : ['Восточнее', 'Западнее']), key: (q) => q.ax,
@@ -2929,7 +2968,7 @@
       { name: 'Радар', types: ['radar'], draw: [2, 1] },
       { name: 'Термометр', types: ['thermo'], draw: [2, 1] },
       { name: 'Совпадения', types: ['bus', 'quarter', 'metro', 'bank'], draw: [3, 1] },
-      { name: 'Сравнения', types: ['height', 'landmark', 'compass'], draw: [3, 1] },
+      { name: 'Сравнения', types: ['height', 'landmark', 'river', 'compass'], draw: [3, 1] },
       { name: 'Что ближе?', types: ['places'], draw: [4, 2] }
     ];
     const categoryOf = (type) => CATEGORIES.findIndex((c) => c.types.includes(type));

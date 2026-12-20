@@ -3289,9 +3289,32 @@
       }
     }
     function recordText() {
+      return `Запись партии Hide + Seek\n${JSON.stringify(recordData())}`;
+    }
+    // Версия расчёта дороги ищущих: 2 — по сети автобусов и метро (декабрь 2026)
+    const TRAVEL_MODEL = 2;
+    function recordData() {
       const { key, ...game } = seek.game;
       if (game.cards) game.cards = { ...game.cards, deck: game.cards.deck.length };
-      return `Запись партии Hide + Seek\n${JSON.stringify({ stop: secretIndex(), name: secretStop()[3], ...(isZone() ? { spot: [secretStop()[1], secretStop()[2]] } : {}), game, questions: seek.questions })}`;
+      return { stop: secretIndex(), name: secretStop()[3], ...(isZone() ? { spot: [secretStop()[1], secretStop()[2]] } : {}), travel: { model: TRAVEL_MODEL, ...REACH }, finishedAt: new Date().toISOString(), game, questions: seek.questions };
+    }
+    // Законченные партии копятся в браузере (последние 20), чтобы прислать разом
+    const HISTORY_KEY = 'hs_finished_games';
+    const HISTORY_MAX = 20;
+    function readHistory() {
+      try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch (err) { return []; }
+    }
+    function logFinishedGame() {
+      try {
+        const id = seek.game.key;
+        const list = readHistory().filter((r) => r.id !== id);
+        list.push({ id, ...recordData() });
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(-HISTORY_MAX)));
+      } catch (err) { /* память переполнена или отключена: обычная запись всё равно копируется */ }
+    }
+    function historyText() {
+      const list = readHistory().map(({ id, ...r }) => r);
+      return `Последние партии Hide + Seek (${list.length})\n${JSON.stringify(list)}`;
     }
 
     // ----- Проверка телефона перед настоящей игрой
@@ -3397,12 +3420,12 @@
       return pickOne(pool.length ? pool : near.slice(1, 5)).i;
     }
     // ----- Куда можно доехать от старта: метро по линиям, автобусы по своим остановкам, пересадки пешком.
-    // Расписаний нет, поэтому считаем строго: автобус ждём 12 минут и едем 12 км/ч, метро ждём 8 минут
+    // Расписаний нет: автобус ждём 8 минут и едем 12 км/ч, метро ждём 5 минут (со спуском)
     const METRO_LINES = [
       [[41.79138, 44.81463], [41.78406, 44.79992], [41.77576, 44.79558], [41.76497, 44.78996], [41.74945, 44.77999], [41.74294, 44.78405], [41.7334, 44.79643], [41.72254, 44.79777], [41.70959, 44.79687], [41.7035, 44.78965], [41.69452, 44.80056], [41.69226, 44.81584], [41.68799, 44.82623], [41.68663, 44.83996], [41.68552, 44.85448], [41.6919, 44.87088]],
       [[41.72254, 44.79777], [41.72641, 44.78766], [41.72035, 44.77664], [41.72728, 44.76384], [41.72549, 44.74534], [41.72403, 44.73085], [41.72283, 44.71851]]
     ];
-    const REACH = { limit: 75, walkKmh: 4.5, detour: 1.3, busWait: 12, busKmh: 12, metroWait: 8, metroStep: 2.2, transfer: 500 };
+    const REACH = { limit: 75, walkKmh: 4.5, detour: 1.3, busWait: 8, busKmh: 12, metroWait: 5, metroStep: 2.2, transfer: 500 };
     // Сеть один раз: узлы — остановки с маршрутами и станции метро, пересадки пешком до REACH.transfer
     const reachWalk = (m) => ((m * REACH.detour) / 1000 / REACH.walkKmh) * 60;
     let reachNet = null;
@@ -4034,7 +4057,7 @@
     const SEARCH_RADIUS = 200;
 
     // Грубая оценка дороги: пешком или 5 минут ожидания и транспорт 18 км/ч; улицы на 30% длиннее прямой
-    // Дорога ищущих в игре на экране — по той же сети, что и у прячущегося: автобус ждём 12 минут и едем 12 км/ч, метро ждём 8 минут
+    // Дорога ищущих в игре на экране — по той же сети, что и у прячущегося (REACH)
     const travelMinutes = (from, to) => Math.round(reachTo(from, to));
     const roadMinutes = () => tripMinutes(seek.game.at, seek.pin);
     // Пин можно двигать свободно: дорога считается, только когда вы там что-то делаете
@@ -4339,6 +4362,7 @@
       syncClock();
       seek.game.status = status;
       if (seek.game.cards) seek.game.bonus = bonusMinutes(seek.game.cards.hand) + (seek.game.extra || 0);
+      logFinishedGame();
       saveSeek();
       renderSeeker();
       const [, lat, lng, name] = secretStop();
@@ -4371,7 +4395,8 @@
             <button type="button" data-seek="startzonescreen" class="w-full ${SEEK_OFF}">Прятки в зоне на экране</button>
             <button type="button" data-seek="dailyscreen" class="w-full ${SEEK_OFF}">Задание дня на экране</button>
             <p class="pt-1 text-xs leading-snug text-[#c9d1d9]">Или прячется человек, а вы записываете его ответы.</p>
-            <button type="button" data-seek="live" class="w-full ${SEEK_OFF}">Прячется человек</button>`;
+            <button type="button" data-seek="live" class="w-full ${SEEK_OFF}">Прячется человек</button>
+            ${readHistory().length ? `<button type="button" data-seek="history" class="w-full ${SEEK_OFF}">Скопировать последние партии (${readHistory().length})</button>` : ''}`;
         return;
       }
       const score = `Вопросов: ${questions.length} • Пустых поисков: ${game.searches.length}`;
@@ -4399,6 +4424,7 @@
         <p class="text-xs text-[#e6edf3]">${escapeHtml(secretStop()[3])}</p>
         <p class="text-xs text-[#c9d1d9] tabular-nums">${score}</p>
         <button type="button" data-seek="record" class="w-full ${SEEK_OFF}">Скопировать запись для разбора</button>
+        ${readHistory().length ? `<button type="button" data-seek="history" class="w-full ${SEEK_OFF}">Скопировать последние партии (${readHistory().length})</button>` : ''}
         <button type="button" data-seek="reset" class="w-full ${SEEK_OFF}">${armedAction === 'reset' ? 'Точно стереть партию?' : 'Новая партия'}</button>`;
     }
 
@@ -4575,6 +4601,10 @@
       }
       if (action === 'record') {
         copyTextToClipboard(recordText(), 'Запись скопирована, пришлите её в чат');
+        return;
+      }
+      if (action === 'history') {
+        copyTextToClipboard(historyText(), 'Партии скопированы, пришлите их в чат');
         return;
       }
       const phone = window.innerWidth < 768;

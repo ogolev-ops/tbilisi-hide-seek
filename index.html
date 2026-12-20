@@ -584,6 +584,17 @@
   <!-- Сыгранная карта прячущегося -->
   <div id="cardReveal" class="seeker-only hidden fixed inset-0 md:left-[340px] z-[1050] flex items-center justify-center p-4 bg-black/60"></div>
 
+  <!-- Проверка телефона перед настоящей игрой -->
+  <div id="phoneCheck" role="dialog" aria-modal="true" aria-label="Проверка телефона" class="seeker-only hidden fixed inset-0 z-[1060] flex items-center justify-center p-4 bg-black/70">
+    <div class="w-full max-w-sm max-h-full overflow-y-auto space-y-3 rounded-xl border border-white/15 bg-[#161b22] p-4 shadow-2xl">
+      <div id="phoneCheckBody" class="space-y-3"></div>
+      <button type="button" id="checkCopy" class="w-full py-2.5 px-3 rounded-lg text-xs font-semibold border border-white/15 text-[#e6edf3] hover:bg-white/5 transition">Скопировать пробу</button>
+      <button type="button" id="checkWalk" class="w-full py-3 px-3 rounded-lg text-sm font-bold bg-[#ff4b2a] hover:bg-[#e84020] text-white transition">Пробная прогулка рядом</button>
+      <p class="text-[11px] leading-snug text-[#8b949e]">Карта спрячется в пределах 900 м от вас. Вопросы, карты и поиск как в настоящей игре.</p>
+      <button type="button" id="checkClose" class="w-full py-2 px-3 rounded-lg text-xs font-semibold text-[#c9d1d9] hover:bg-white/5 transition">Закрыть</button>
+    </div>
+  </div>
+
   <!-- Уведомление (toast) -->
   <div
     id="toast"
@@ -1636,22 +1647,23 @@
       }, message.length > 40 ? 4500 : 2200);
     }
 
-    function copyTextToClipboard(text, successMsg) {
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-
+    async function copyTextToClipboard(text, successMsg) {
+      let done = false;
       try {
-        document.execCommand('copy');
-        showToast(successMsg);
+        await navigator.clipboard.writeText(text);
+        done = true;
       } catch (err) {
-        showToast('Не удалось скопировать автоматически');
-      } finally {
-        document.body.removeChild(textarea);
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        try { done = document.execCommand('copy'); } catch (e) { done = false; }
+        textarea.remove();
       }
+      showToast(done ? successMsg : 'Не удалось скопировать автоматически');
+      return done;
     }
 
     function buildPolygonGeoJson() {
@@ -2985,7 +2997,9 @@
     const searchRadius = () => (isReal() ? REAL_RADIUS : SEARCH_RADIUS);
     let me = null; // { pos, acc, at } — последнее место с GPS
     let gpsWatch = null;
+    const GPS_WAIT = 'Определяю ваше место…';
     let gpsNote = '';
+    let hiddenSince = 0;
     let trail = [];
     let pointerDown = false;
     let lastFollow = 0;
@@ -3003,6 +3017,7 @@
       if (!isReal() || !gameOn()) return '';
       const { game } = seek;
       if (game.pausedAt) return 'Игра на паузе.';
+      if (gpsNote === GPS_WAIT) return 'Жду сигнал GPS, это до 20 секунд.';
       const here = meNow();
       if (!here) return '';
       const dist = map.distance(here.pos, seek.pin);
@@ -3017,6 +3032,7 @@
     }
     function onPosition(pos) {
       me = { pos: [pos.coords.latitude, pos.coords.longitude], acc: pos.coords.accuracy, at: Date.now() };
+      const waited = gpsNote !== '';
       gpsNote = '';
       drawMe();
       if (!gameOn() || !isReal()) return;
@@ -3024,7 +3040,7 @@
       if (seek.follow !== false && !pointerDown && Date.now() - lastFollow > 4000 && map.distance(me.pos, seek.pin) > 15) {
         lastFollow = Date.now();
         setPin(me.pos);
-      }
+      } else if (waited) renderSeeker();
     }
     // «Разворот» срабатывает, когда вы быстро едете прочь от прячущегося
     function checkUTurn() {
@@ -3053,11 +3069,11 @@
           gpsNote = 'GPS здесь недоступен: ставьте пин туда, где стоите.';
           return;
         }
-        gpsNote = 'Определяю ваше место…';
+        gpsNote = GPS_WAIT;
         gpsWatch = navigator.geolocation.watchPosition(onPosition, (err) => {
           gpsNote = err.code === 1 ? 'Доступ к месту запрещён. Разрешите его в браузере или ставьте пин сами.' : 'GPS не отвечает. Ставьте пин туда, где стоите.';
           refreshPanel();
-        }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
+        }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
       } else if (!want && gpsWatch !== null) {
         navigator.geolocation.clearWatch(gpsWatch);
         gpsWatch = null;
@@ -3079,7 +3095,21 @@
       renderSeekerForm();
     }
     setInterval(refreshPanel, 15000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPanel(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        hiddenSince = Date.now();
+        return;
+      }
+      // Пока экран был погашен, вы могли уехать: прежнему месту не верим, ждём новое
+      if (gpsWatch !== null && Date.now() - hiddenSince > 20000) {
+        navigator.geolocation.clearWatch(gpsWatch);
+        gpsWatch = null;
+        lastFollow = 0;
+        trail = [];
+        updateWatch();
+      }
+      refreshPanel();
+    });
 
     const ruleBtn = 'w-full py-2.5 px-2 rounded-lg text-sm font-bold bg-rose-500 hover:bg-rose-400 disabled:opacity-40 disabled:cursor-not-allowed text-white transition';
     const curseBtn = (action, label, off = false) => `<button type="button" data-seek="${action}" ${off ? 'disabled' : ''} class="${ruleBtn}">${label}</button>`;
@@ -3152,6 +3182,139 @@
       if (game.cards) game.cards = { ...game.cards, deck: game.cards.deck.length };
       return `Запись партии Hide + Seek\n${JSON.stringify({ stop: secretIndex(), name: secretStop()[3], game, questions: seek.questions })}`;
     }
+
+    // ----- Проверка телефона перед настоящей игрой
+    const PAGE_ID = Math.random().toString(36).slice(2);
+    const CHECK_KEY = 'hs_phone_check';
+    const CHECK_WALK = 50;
+    let check = null;
+    function checkRows() {
+      const c = check;
+      const gpsOff = !window.isSecureContext || !navigator.geolocation;
+      const good = c.fix && c.fix.acc <= 100;
+      const near = c.fix && HIDE_STOPS.reduce((best, s) => {
+        const d = planar(c.fix.pos, [s[1], s[2]]);
+        return !best || d < best.d ? { d, name: s[3] } : best;
+      }, null);
+      const gps = gpsOff ? ['bad', 'Откройте карту по ссылке https в Safari или Chrome.']
+        : c.err === 1 ? ['bad', 'Доступ запрещён. iPhone: Настройки → Конфиденциальность → Службы геолокации → Safari или Chrome → «При использовании» и «Точная геопозиция». Android: значок слева от адреса → Разрешения → Местоположение. Потом обновите страницу.']
+          : !c.fix ? ['wait', c.err ? 'Сигнала пока нет. Выйдите на улицу или подойдите к окну.' : 'Жду сигнал. Разрешите доступ к месту, если браузер спросит.']
+            : good ? ['ok', `Точность ${Math.round(c.fix.acc)} м. Ближайшая остановка: ${near.name}, ${fmtKm(near.d)}. Похоже на правду?`]
+              : ['wait', `Точность пока ${fmtKm(c.fix.acc)}, нужно до 100 м. Выйдите на улицу. Не помогает: включите «Точную геопозицию».`];
+      return [
+        ['GPS видит вас', ...gps],
+        ['GPS идёт за вами', c.walked >= CHECK_WALK ? 'ok' : 'wait', c.walked >= CHECK_WALK ? 'Карта заметила, что вы идёте.' : `Пройдите по улице ${CHECK_WALK} м. Сейчас от начала: ${Math.round(c.walked)} м.`],
+        ['После погашенного экрана', c.back ? 'ok' : 'wait', c.back ? 'GPS вернулся сам.' : c.hiddenAt && !document.hidden ? 'Жду новый сигнал GPS.' : 'Погасите экран на 10 секунд и вернитесь.'],
+        ['Партия не потеряется', !c.saves ? 'bad' : c.reopened ? 'ok' : 'wait', !c.saves ? 'Браузер не сохраняет данные. Выйдите из режима инкогнито.' : c.reopened ? 'Память пережила перезагрузку.' : 'Обновите страницу и снова откройте проверку.'],
+        ['Запись копируется', c.copied === true ? 'ok' : c.copied === false ? 'bad' : 'wait', c.copied === true ? 'Скопировано. Вставьте в любой чат и убедитесь.' : c.copied === false ? 'Не вышло. В конце игры сделайте скриншоты.' : 'Нажмите «Скопировать пробу».']
+      ];
+    }
+    function renderCheck() {
+      const box = document.getElementById('phoneCheck');
+      box.classList.toggle('hidden', !check);
+      if (!check) return;
+      const rows = checkRows();
+      const left = rows.filter((r) => r[1] !== 'ok').length;
+      const mark = { ok: ['✓', 'text-emerald-300'], wait: ['…', 'text-amber-300'], bad: ['✕', 'text-rose-300'] };
+      const word = { ok: 'работает', wait: 'ещё не проверено', bad: 'не работает' };
+      document.getElementById('phoneCheckBody').innerHTML = `
+        <p class="text-base font-bold text-[#e6edf3]">${left ? `Проверка телефона: осталось ${left}` : 'Телефон готов к игре'}</p>
+        <ul class="space-y-2.5">${rows.map(([name, state, text]) => `<li class="flex gap-2.5">
+          <span class="w-4 shrink-0 text-center text-sm font-bold ${mark[state][1]}" role="img" aria-label="${word[state]}">${mark[state][0]}</span>
+          <div><p class="text-sm font-semibold text-[#e6edf3]">${name}</p><p class="text-xs leading-snug text-[#c9d1d9]">${escapeHtml(text)}</p></div></li>`).join('')}</ul>`;
+    }
+    function checkFix(pos) {
+      if (!check) return;
+      const c = check;
+      c.err = 0;
+      c.fix = { pos: [pos.coords.latitude, pos.coords.longitude], acc: pos.coords.accuracy };
+      if (c.hiddenAt && !document.hidden) c.back = true;
+      if (c.fix.acc <= 50) {
+        // Отсчёт ведём от самой точной из первых точек, чтобы скачок сигнала не сошёл за прогулку
+        if (!c.base || (c.walked < CHECK_WALK && c.fix.acc < c.base.acc / 2)) {
+          c.base = c.fix;
+          c.walked = 0;
+        } else {
+          const gone = planar(c.base.pos, c.fix.pos);
+          c.steps = gone >= CHECK_WALK ? c.steps + 1 : 0;
+          if (gone < CHECK_WALK || c.steps >= 2) c.walked = Math.max(c.walked, gone);
+        }
+      }
+      renderCheck();
+    }
+    function watchCheck() {
+      if (check.watch !== null) navigator.geolocation.clearWatch(check.watch);
+      check.watch = navigator.geolocation.watchPosition(checkFix, (err) => {
+        if (!check) return;
+        check.err = err.code;
+        renderCheck();
+      }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    }
+    function openCheck() {
+      const before = storageGet(CHECK_KEY);
+      storageSet(CHECK_KEY, before && before !== PAGE_ID ? before : PAGE_ID);
+      check = { watch: null, fix: null, err: 0, base: null, walked: 0, steps: 0, hiddenSince: 0, hiddenAt: 0, back: false, copied: null, saves: storageGet(CHECK_KEY) !== null, reopened: Boolean(before) && before !== PAGE_ID };
+      renderCheck();
+      if (window.isSecureContext && navigator.geolocation) watchCheck();
+    }
+    function closeCheck() {
+      if (check && check.watch !== null) navigator.geolocation.clearWatch(check.watch);
+      check = null;
+      renderCheck();
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (!check) return;
+      if (document.hidden) check.hiddenSince = Date.now();
+      else if (check.hiddenSince && Date.now() - check.hiddenSince >= 8000) {
+        check.hiddenAt = check.hiddenSince;
+        if (check.watch !== null) watchCheck();
+        renderCheck();
+      }
+    });
+    document.getElementById('checkCopy').addEventListener('click', async () => {
+      const done = await copyTextToClipboard('Проба Hide + Seek: копирование работает', 'Скопировано, вставьте в любой чат');
+      if (check) check.copied = done;
+      renderCheck();
+    });
+    document.getElementById('checkClose').addEventListener('click', closeCheck);
+
+    // Пробная прогулка: остановка прячется рядом, чтобы пройти всю игру пешком
+    function practiceSecret(from) {
+      const near = HIDE_STOPS.map((s, i) => ({ i, d: planar(from, [s[1], s[2]]) })).sort((a, b) => a.d - b.d);
+      if (near[0].d > 2000) return null;
+      const pool = near.filter((s) => s.d >= 250 && s.d <= 900);
+      return pickOne(pool.length ? pool : near.slice(1, 5)).i;
+    }
+    function startReal(secret, practice) {
+      const salt = Math.random().toString(36).slice(2);
+      const cards = newCards(true);
+      if (practice) cards.hand = ['tumble']; // чтобы проклятие точно встретилось
+      seek = {
+        ...newSeek(),
+        game: { key: btoa(`${salt}:${secret}`), at: [startPoint.lat, startPoint.lng], clock: 0, searches: [], status: 'play', cards, curse: null, log: [], reveal: [], real: true, practice, startedAt: Date.now(), pausedAt: null, extra: 0, carry: [] }
+      };
+    }
+    document.getElementById('checkWalk').addEventListener('click', () => {
+      if (!check) return;
+      if (!check.fix) {
+        showToast('Сначала дождитесь сигнала GPS');
+        return;
+      }
+      const from = check.fix.pos;
+      const secret = practiceSecret(from);
+      if (secret === null) {
+        showToast('Рядом нет остановок игры. Пробная прогулка работает в Тбилиси');
+        return;
+      }
+      closeCheck();
+      startReal(secret, true);
+      seek.pin = from;
+      seek.game.at = from;
+      map.setView(from, 15);
+      saveSeek();
+      renderSeeker();
+      showToast('Прячущийся рядом, до 900 м от вас. Время пошло');
+    });
 
     // ----- Решения прячущегося
     function respondTo(question) {
@@ -3790,6 +3953,7 @@
           : `<p class="text-sm font-bold text-[#e6edf3]">Настоящая игра</p>
             <p class="text-xs leading-snug text-[#c9d1d9]">Карта прячется на остановке, вы ездите по городу и ищете. Время настоящее, место с GPS, задания вживую. Начинайте у метро «Вокзальная площадь».</p>
             <button type="button" data-seek="startreal" class="w-full py-3 px-3 rounded-lg text-sm font-bold bg-[#ff4b2a] hover:bg-[#e84020] text-white transition">Поехали</button>
+            <button type="button" data-seek="check" class="w-full ${SEEK_OFF}">Сначала проверить телефон</button>
             <p class="pt-1 text-sm font-bold text-[#e6edf3]">Тренировка</p>
             <p class="text-xs leading-snug text-[#c9d1d9]">Та же игра, не выходя из дома: время на дорогу считает карта.</p><button type="button" data-seek="start" class="w-full ${SEEK_OFF}">Сыграть на экране</button>
             <p class="pt-1 text-xs leading-snug text-[#c9d1d9]">Или прячется человек, а вы записываете его ответы.</p>
@@ -3800,7 +3964,7 @@
       if (game.status === 'play') {
         const last = questions[questions.length - 1];
         card.innerHTML = `
-          <p class="flex items-baseline justify-between gap-2"><span class="text-sm font-bold text-[#e6edf3]">Остановка загадана</span><b class="text-base text-amber-300 tabular-nums">${fmtMin(game.clock)}</b></p>
+          <p class="flex items-baseline justify-between gap-2"><span class="text-sm font-bold text-[#e6edf3]">${game.practice ? 'Пробная прогулка' : 'Остановка загадана'}</span><b class="text-base text-amber-300 tabular-nums">${fmtMin(game.clock)}</b></p>
           <p class="text-xs text-[#c9d1d9] tabular-nums">${score}</p>
           ${game.cards ? `<p class="text-xs text-sky-200 tabular-nums">Карт у прячущегося: ${game.cards.hand.length} из ${game.cards.limit}</p>` : ''}
           ${last ? `<p class="text-xs text-[#c9d1d9]">${escapeHtml(QUESTION_TYPES[last.type].title(last))}: <b class="${answerColor(last)}">${escapeHtml(answerText(last))}</b></p>` : ''}
@@ -3986,6 +4150,10 @@
         renderSeeker();
         return;
       }
+      if (action === 'check') {
+        openCheck();
+        return;
+      }
       if (action === 'record') {
         copyTextToClipboard(recordText(), 'Запись скопирована, пришлите её в чат');
         return;
@@ -4063,11 +4231,7 @@
           showToast('Остановка загадана. Задавайте вопрос');
         }
       } else if (action === 'startreal') {
-        const salt = Math.random().toString(36).slice(2);
-        seek = {
-          ...newSeek(),
-          game: { key: btoa(`${salt}:${Math.floor(Math.random() * HIDE_STOPS.length)}`), at: [startPoint.lat, startPoint.lng], clock: 0, searches: [], status: 'play', cards: newCards(true), curse: null, log: [], reveal: [], real: true, startedAt: Date.now(), pausedAt: null, extra: 0, carry: [] }
-        };
+        startReal(Math.floor(Math.random() * HIDE_STOPS.length), false);
         fitToPolygon();
         showToast('Прячущийся на месте, время пошло');
       } else if (action === 'live') {

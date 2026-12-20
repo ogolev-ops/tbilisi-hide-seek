@@ -934,20 +934,27 @@
       osm: 'OpenStreetMap'
     };
 
+    // Карта улиц Esri с зума 16 теряет дома и мелкие дорожки (на склонах тайлы почти пустые),
+    // поэтому до 15 включительно показываем Esri, а при приближении — OpenStreetMap в том же стиле.
+    const STREET_ZOOM_SPLIT = 15;
+    function streetLayer(className) {
+      return L.featureGroup([
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+          attribution: 'Tiles &copy; Esri', className, maxZoom: STREET_ZOOM_SPLIT
+        }),
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors', className, minZoom: STREET_ZOOM_SPLIT + 1, maxZoom: 19
+        })
+      ]);
+    }
+
     const baseLayers = {
-      dark: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; Esri',
-        className: 'dark-tiles',
-        maxZoom: 19
-      }),
+      dark: streetLayer('dark-tiles'),
       satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
         attribution: 'Tiles &copy; Esri',
         maxZoom: 19
       }),
-      streets: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; Esri',
-        maxZoom: 19
-      }),
+      streets: streetLayer(''),
       osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 19
@@ -970,14 +977,14 @@
       el.classList.add('hidden');
     }
 
-    Object.entries(baseLayers).forEach(([key, layer]) => {
-      layer.on('tileerror', () => {
+    Object.entries(baseLayers).forEach(([key, group]) => {
+      (group.getLayers ? group.getLayers() : [group]).forEach((layer) => layer.on('tileerror', () => {
         if (key !== activeLayerKey) return;
         tileErrorCount++;
         if (tileErrorCount >= 4) {
           showMapWarning(`Не удалось загрузить тайлы слоя «${layerLabels[key]}». Попробуйте переключить слой вверху справа.`);
         }
-      });
+      }));
     });
 
     function setBaseLayer(key) {

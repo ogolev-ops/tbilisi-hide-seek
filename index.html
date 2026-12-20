@@ -2669,10 +2669,10 @@
         ask: (q) => `Радар: твоя остановка не дальше ${fmtKm(q.r)} от нас?\nМы здесь: ${mapLink(q.p)}`
       },
       thermo: {
-        label: 'Термометр', options: () => ['Теплее', 'Холоднее'],
+        label: 'Термометр', options: () => ['Теплее', 'Холоднее'], key: (q) => q.d,
         test: (q, s) => (planar(q.b, s.pos) <= planar(q.a, s.pos) ? 0 : 1),
         region: (q) => ringToFeature(clipCloserTo(BIG_BOX, toXY(q.a), toXY(q.b))),
-        title: (q) => `Термометр, проехали ${fmtKm(map.distance(q.a, q.b))}`,
+        title: (q) => `Термометр${q.d ? ` ${fmtKm(q.d)}` : ''}, проехали ${fmtKm(map.distance(q.a, q.b))}`,
         ask: (q) => `Термометр: мы стали ближе к твоей остановке (теплее) или дальше (холоднее)?\nБыли: ${mapLink(q.a)}\nСейчас: ${mapLink(q.b)}`
       },
       height: {
@@ -2733,7 +2733,7 @@
         ask: (q) => `Совпадение: ближайшее к нам метро — «${nearestMetro(q.p).name.replace('М: ', '')}». К твоей остановке по прямой ближе всего та же станция?`
       },
       places: {
-        label: 'Что ближе?', options: (q) => PLACE_SETS[q.set].places.map(([name]) => name), key: () => '',
+        label: 'Что ближе?', options: (q) => PLACE_SETS[q.set].places.map(([name]) => name), key: (q) => q.set,
         test: (q, s) => closestPlace(q.set, s.pos),
         region: (q, v) => {
           const sites = PLACE_SETS[q.set].places.map(([, lat, lng]) => toXY([lat, lng]));
@@ -2758,13 +2758,15 @@
     const answerText = (q) => (q.v === null ? 'Вето, ответа нет' : QUESTION_TYPES[q.type].options(q)[q.v]);
     const answerColor = (q) => (q.type === 'places' || q.v === null ? 'text-amber-300' : q.v === 0 ? 'text-emerald-300' : 'text-red-300');
     const RADAR_RADII = [600, 1000, 2000, 3000, 5000, 8000];
+    // Термометры: пешком за 3–4 минуты, пешком подольше или автобусом, автобусом, метро
+    const THERMO_DISTS = [250, 1000, 3000, 6000];
 
     let appRole = 'judge';
     let armedAction = null; // кнопка, ждущая второго нажатия
     let popupChangedAt = -1000;
     const newSeek = () => ({
       questions: [],
-      draft: { type: 'radar', r: 3000, lm: 'tv', ax: 'ns', set: 'malls' },
+      draft: { type: 'radar', r: 3000, d: 1000, lm: 'tv', ax: 'ns', set: 'malls' },
       showStops: false,
       pin: [startPoint.lat, startPoint.lng],
       live: false, // прячется человек: ответы записывают вручную
@@ -2827,8 +2829,8 @@
 
     // Вопрос, который получится, если задать его сейчас: место всегда берётся от пина
     function currentQuestion() {
-      const { type, r, a, lm, ax, set } = seek.draft;
-      if (type === 'thermo') return { type, a, b: seek.pin };
+      const { type, r, a, d, lm, ax, set } = seek.draft;
+      if (type === 'thermo') return { type, a, b: seek.pin, d };
       const extra = { radar: { r }, landmark: { lm }, compass: { ax }, places: { set } }[type];
       return { type, p: seek.pin, ...extra };
     }
@@ -2839,7 +2841,7 @@
     }
 
     function thermoReady() {
-      return Boolean(seek.draft.a) && map.distance(seek.draft.a, seek.pin) >= THERMO_MIN;
+      return Boolean(seek.draft.a) && map.distance(seek.draft.a, seek.pin) >= seek.draft.d;
     }
 
     // Номер ответа, если он одинаков для всех оставшихся остановок, иначе null
@@ -2849,11 +2851,15 @@
       return answers.size === 1 ? [...answers][0] : null;
     }
 
+    // Каждый вопрос (радар 2 км, термометр 1 км, ориентир «Аэропорт»…) задают один раз; вето тоже считается
+    const askedBefore = (q) => seek.questions.some((x) => sameQuestion(x, q));
+    const typeUsedUp = (type) => (type === 'thermo' ? THERMO_DISTS.map((d) => ({ type, d })) : variantsOf(type, seek.pin)).every(askedBefore);
     function blockReason(planning = false) {
       const question = currentQuestion();
       const type = QUESTION_TYPES[question.type];
       const closed = cardBlock(question, planning);
       if (closed) return closed;
+      if (askedBefore(question)) return 'Этот вопрос уже задан. Каждый вопрос задают один раз за партию.';
       if (type.once && seek.questions.some((q) => q.type === question.type && q.v !== null)) return 'Этот вопрос задают один раз за партию: второй ответ ничего не добавит.';
       const reason = type.block ? type.block(question) : '';
       if (reason || !seek.questions.length || (question.type === 'thermo' && !thermoReady())) return reason;
@@ -3765,7 +3771,6 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeReveal(); });
 
     // Цены в минутах игрового времени
-    const THERMO_MIN = 1000;
     const SEARCH_MIN = 10;
     const SEARCH_RADIUS = 200;
 
@@ -4063,12 +4068,14 @@
       const { draft } = seek;
       const type = QUESTION_TYPES[draft.type];
       document.getElementById('seekTypes').innerHTML = Object.entries(QUESTION_TYPES).map(([key, t]) =>
-        `<button type="button" data-seek="type" data-value="${key}" aria-pressed="${key === draft.type}" class="${key === draft.type ? SEEK_ON : SEEK_OFF}${gameOn() && cardsOn() && cardsOn().memory && cardsOn().off === categoryOf(key) ? ' opacity-40 line-through' : ''}">${t.label}${cardsOn() && CATEGORIES[categoryOf(key)].draw[1] > 1 ? ' • 2 карты' : ''}</button>`).join('');
+        `<button type="button" data-seek="type" data-value="${key}" aria-pressed="${key === draft.type}" class="${key === draft.type ? SEEK_ON : SEEK_OFF}${gameOn() && cardsOn() && cardsOn().memory && cardsOn().off === categoryOf(key) ? ' opacity-40 line-through' : ''}${typeUsedUp(key) ? ' opacity-40 line-through' : ''}">${t.label}${cardsOn() && CATEGORIES[categoryOf(key)].draw[1] > 1 ? ' • 2 карты' : ''}</button>`).join('');
 
+      const usedOption = (field, value) => askedBefore({ ...currentQuestion(), [field]: value });
       const choice = (field, items, cols) => `<div class="grid ${cols} gap-1.5">${items.map(([value, label]) =>
-        `<button type="button" data-seek="${field}" data-value="${value}" aria-pressed="${String(value) === String(draft[field])}" class="${String(value) === String(draft[field]) ? SEEK_ON : SEEK_OFF}">${label}</button>`).join('')}</div>`;
+        `<button type="button" data-seek="${field}" data-value="${value}" aria-pressed="${String(value) === String(draft[field])}" class="${String(value) === String(draft[field]) ? SEEK_ON : SEEK_OFF}${usedOption(field, value) ? ' opacity-40 line-through' : ''}">${label}</button>`).join('')}</div>`;
       const choices = {
         radar: () => choice('r', RADAR_RADII.map((r) => [r, fmtKm(r)]), 'grid-cols-3'),
+        thermo: () => choice('d', THERMO_DISTS.map((d) => [d, fmtKm(d)]), 'grid-cols-4'),
         landmark: () => choice('lm', Object.entries(LANDMARKS).map(([k, l]) => [k, l.name]), 'grid-cols-2'),
         compass: () => choice('ax', [['ns', 'Север – юг'], ['ew', 'Запад – восток']], 'grid-cols-2'),
         places: () => choice('set', Object.entries(PLACE_SETS).map(([k, s]) => [k, s.name]), 'grid-cols-2')
@@ -4104,8 +4111,8 @@
         const dist = draft.a ? map.distance(draft.a, seek.pin) : 0;
         const hint = !draft.a
           ? 'Запомните, откуда выезжаете, потом передвиньте пин туда, куда приехали.'
-          : dist < THERMO_MIN
-            ? `Начало запомнено. Передвиньте пин хотя бы на ${fmtKm(THERMO_MIN)}, сейчас ${fmtKm(dist)}.`
+          : dist < draft.d
+            ? `Начало запомнено. Передвиньте пин хотя бы на ${fmtKm(draft.d)}, сейчас ${fmtKm(dist)}.`
             : `От начала до пина ${fmtKm(dist)}.`;
         thermo = `<div class="space-y-1.5"><p class="text-xs leading-snug text-[#e6edf3]">${hint}</p>
           <button type="button" data-seek="mark" class="w-full ${draft.a ? SEEK_OFF : SEEK_ON}">${draft.a ? 'Перенести начало к пину' : 'Запомнить начало здесь'}</button></div>`;
@@ -4229,8 +4236,8 @@
       const hidePanel = () => phone && document.getElementById('sidebar').classList.add('-translate-x-full');
       if (action === 'type') {
         seek.draft.type = value;
-      } else if (action === 'r') {
-        seek.draft.r = Number(value);
+      } else if (action === 'r' || action === 'd') {
+        seek.draft[action] = Number(value);
       } else if (action === 'lm' || action === 'ax' || action === 'set') {
         seek.draft[action] = value;
       } else if (action === 'mark') {

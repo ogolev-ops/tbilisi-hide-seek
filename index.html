@@ -339,7 +339,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-            <span class="text-[11px] font-bold text-amber-300 uppercase tracking-wide">Старт: Вокзальная площадь</span>
+            <span class="text-[11px] font-bold text-amber-300 uppercase tracking-wide">Старт: парк Мзиури</span>
           </div>
           <div id="startCoordsText" class="text-[10.5px] text-amber-100/80 tabular-nums mt-0.5">—</div>
         </div>
@@ -353,7 +353,7 @@
       </div>
 
       <p class="judge-only text-[10px] leading-snug text-[#8b949e]">
-        Старт у метро «Вокзальная площадь» • Единый радиус для всех якорей • Привязка к названному в начале раунда
+        Старт у парка Мзиури • Единый радиус для всех якорей • Привязка к названному в начале раунда
       </p>
     </div>
 
@@ -633,10 +633,9 @@
 
     let turfPolygon = null;
     let turfBoundaryLine = null;
-    // СТАРТ — метро «Вокзальная площадь»: из 22 станций у неё ближе всего самая дальняя из 726 остановок
-    // (9,6 км по прямой, в среднем 4,9 км), и там пересекаются обе линии метро.
-    const START_NAME = 'М: Вокзальная площадь';
-    const startPoint = { lat: 41.72254, lng: 44.79777 };
+    // СТАРТ — парк Мзиури. В настоящей игре старт берётся с GPS, а это место — на случай, если GPS молчит
+    const START_NAME = 'Парк Мзиури';
+    const startPoint = { lat: 41.71173, lng: 44.77190 };
 
     const activeRadius = 600; // радиус зоны в метрах (диаметр 1200 м)
     let currentMode = 'anchors';
@@ -1096,7 +1095,7 @@
         <div style="min-width:195px;font-family:'Inter',sans-serif;">
           <div style="font-size:13px;font-weight:800;color:#fbbf24;margin-bottom:4px;">★ Точка СТАРТА</div>
           <div style="font-size:11.5px;color:#c9d1d9;line-height:1.5;">
-            ${START_NAME}. Здесь пересекаются обе линии метро, а до самой дальней остановки 9,6 км по прямой.
+            ${START_NAME}. В настоящей игре старт там, где вы нажали «Поехали».
             <div style="margin-top:4px;color:#8b949e;font-variant-numeric:tabular-nums;">
               ${startPoint.lat.toFixed(5)}, ${startPoint.lng.toFixed(5)}
             </div>
@@ -3285,6 +3284,74 @@
       const pool = near.filter((s) => s.d >= 250 && s.d <= 900);
       return pickOne(pool.length ? pool : near.slice(1, 5)).i;
     }
+    // ----- Куда можно доехать от старта: метро по линиям, автобусы по своим остановкам, пересадки пешком.
+    // Расписаний нет, поэтому считаем строго: автобус ждём 12 минут и едем 12 км/ч, метро ждём 8 минут
+    const METRO_LINES = [
+      [[41.79138, 44.81463], [41.78406, 44.79992], [41.77576, 44.79558], [41.76497, 44.78996], [41.74945, 44.77999], [41.74294, 44.78405], [41.7334, 44.79643], [41.72254, 44.79777], [41.70959, 44.79687], [41.7035, 44.78965], [41.69452, 44.80056], [41.69226, 44.81584], [41.68799, 44.82623], [41.68663, 44.83996], [41.68552, 44.85448], [41.6919, 44.87088]],
+      [[41.72254, 44.79777], [41.72641, 44.78766], [41.72035, 44.77664], [41.72728, 44.76384], [41.72549, 44.74534], [41.72403, 44.73085], [41.72283, 44.71851]]
+    ];
+    const REACH = { limit: 75, walkKmh: 4.5, detour: 1.3, busWait: 12, busKmh: 12, metroWait: 8, metroStep: 2.2, transfer: 500 };
+    function reachMinutes(from) {
+      const R = REACH;
+      const walkMin = (m) => ((m * R.detour) / 1000 / R.walkKmh) * 60;
+      const nodes = BUS_ROUTES_AT.map(([lat, lng]) => [lat, lng]);
+      const lines = new Map();
+      BUS_ROUTES_AT.forEach(([, , list], i) => list.split(' ').forEach((r) => {
+        if (!lines.has(r)) lines.set(r, []);
+        lines.get(r).push(i);
+      }));
+      const metro = METRO_LINES.map((line) => line.map((p) => nodes.push(p) - 1));
+      const xy = nodes.map(toXY);
+      const gap = (i, j) => Math.hypot(xy[i][0] - xy[j][0], xy[i][1] - xy[j][1]);
+      const near = nodes.map((_, i) => nodes.map((__, j) => [j, gap(i, j)]).filter(([j, d]) => d <= R.transfer && j !== i));
+      let best = nodes.map((p) => walkMin(planar(from, p)));
+      for (let round = 0; round < 3; round++) {
+        const next = [...best];
+        lines.forEach((stops) => stops.forEach((t) => stops.forEach((s) => {
+          const v = best[s] + R.busWait + ((gap(s, t) * R.detour) / 1000 / R.busKmh) * 60;
+          if (v < next[t]) next[t] = v;
+        })));
+        metro.forEach((line) => line.forEach((t, j) => line.forEach((s, i) => {
+          const v = best[s] + R.metroWait + Math.abs(i - j) * R.metroStep;
+          if (v < next[t]) next[t] = v;
+        })));
+        best = next.map((v, i) => near[i].reduce((m, [j, d]) => Math.min(m, next[j] + walkMin(d)), v));
+      }
+      return HIDE_STOPS.map((s) => nodes.reduce((m, p, i) => Math.min(m, best[i] + walkMin(planar(p, [s[1], s[2]]))), walkMin(planar(from, [s[1], s[2]]))));
+    }
+    // Загадать остановку, до которой от старта не дольше REACH.limit минут
+    function reachableSecret(from) {
+      const mins = reachMinutes(from);
+      const ok = mins.map((m, i) => [m, i]).filter(([m]) => m <= REACH.limit).map(([, i]) => i);
+      return ok.length ? pickOne(ok) : null;
+    }
+    let startingReal = false;
+    function startRealHere() {
+      if (startingReal) return;
+      startingReal = true;
+      const go = (pos) => {
+        let from = pos || [startPoint.lat, startPoint.lng];
+        let secret = reachableSecret(from);
+        if (secret === null) {
+          from = [startPoint.lat, startPoint.lng];
+          secret = reachableSecret(from);
+        }
+        startingReal = false;
+        startReal(secret, false);
+        seek.pin = from;
+        seek.game.at = from;
+        fitToPolygon();
+        saveSeek();
+        renderSeeker();
+        showToast('Прячущийся на месте, время пошло');
+      };
+      if (!navigator.geolocation || !window.isSecureContext) {
+        go(null);
+        return;
+      }
+      showToast('Определяю ваше место…');
+      navigator.geolocation.getCurrentPosition((p) => go(p.coords.accuracy <= 300 ? [p.coords.latitude, p.coords.longitude] : null), () => go(null), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+    }
     function startReal(secret, practice) {
       const salt = Math.random().toString(36).slice(2);
       const cards = newCards(true);
@@ -3951,7 +4018,7 @@
             <p class="text-xs leading-snug text-[#c9d1d9]">Отправьте вопрос прячущемуся и отметьте здесь его ответ. Карта сама не отвечает.</p>
             <button type="button" data-seek="start" class="w-full ${SEEK_OFF}">${armedAction === 'start' ? 'Стереть ответы и начать?' : 'Играть против карты'}</button>`
           : `<p class="text-sm font-bold text-[#e6edf3]">Настоящая игра</p>
-            <p class="text-xs leading-snug text-[#c9d1d9]">Карта прячется на остановке, вы ездите по городу и ищете. Время настоящее, место с GPS, задания вживую. Начинайте у метро «Вокзальная площадь».</p>
+            <p class="text-xs leading-snug text-[#c9d1d9]">Карта прячется на остановке, вы ездите по городу и ищете. Время настоящее, место с GPS, задания вживую. Остановка загадывается такая, куда отсюда можно доехать за 1 ч 15 мин.</p>
             <button type="button" data-seek="startreal" class="w-full py-3 px-3 rounded-lg text-sm font-bold bg-[#ff4b2a] hover:bg-[#e84020] text-white transition">Поехали</button>
             <button type="button" data-seek="check" class="w-full ${SEEK_OFF}">Сначала проверить телефон</button>
             <p class="pt-1 text-sm font-bold text-[#e6edf3]">Тренировка</p>
@@ -4231,9 +4298,8 @@
           showToast('Остановка загадана. Задавайте вопрос');
         }
       } else if (action === 'startreal') {
-        startReal(Math.floor(Math.random() * HIDE_STOPS.length), false);
-        fitToPolygon();
-        showToast('Прячущийся на месте, время пошло');
+        startRealHere();
+        return;
       } else if (action === 'live') {
         seek.live = true;
       } else if (action === 'giveup') {

@@ -3907,7 +3907,7 @@
         btn.setAttribute('aria-pressed', String(on));
       });
       map.closePopup();
-      if (role === 'sim') { renderSimPanel(); autoSim(); }
+      if (role === 'sim') openSimPanel();
       if (seeker) {
         seekLayer.addTo(map);
         pinMarker.addTo(map);
@@ -3938,7 +3938,7 @@
     document.getElementById('simPanel').addEventListener('change', (e) => {
       if (!e.target.matches('[data-simpick]')) return;
       simPicked = e.target.value;
-      renderSimPanel();
+      openSimPanel('Разбираю партию…');
     });
     document.getElementById('roleSeekerBtn').addEventListener('click', () => setRole('seeker'));
     pinMarker.on('dragend', () => {
@@ -4193,7 +4193,10 @@
       });
     }
     // Профиль: по стадиям — доли видов вопросов, где задан вопрос, доля вопросов с того же места, переезд, радары, термометры
-    function buildProfile(list) {
+    const profileMemo = new Map(); // строки профиля по партии: партия не меняется, считаем один раз
+    function profileRowsOf(rec) {
+      const id = `${rec.stop}:${rec.spot}:${rec.clock}:${rec.questions.length}`;
+      if (profileMemo.has(id)) return profileMemo.get(id);
       const saved = seek;
       const wasSim = SIM;
       SIM = true;
@@ -4203,10 +4206,9 @@
         if (BUS_ROUTES_AT.some(([lat, lng]) => planar(p, [lat, lng]) <= 80)) return 'stop';
         return 'free';
       };
-      const records = simRecords(list);
       const rows = [];
       try {
-        records.forEach((rec) => {
+        [rec].forEach((rec) => {
           let prev = null;
           simReplay(rec, (q, stops) => {
             const at = q.type === 'thermo' ? q.b : q.p;
@@ -4225,6 +4227,25 @@
         seek = saved;
         SIM = wasSim;
       }
+      profileMemo.set(id, rows);
+      return rows;
+    }
+    function buildProfile(list) {
+      const records = simRecords(list);
+      return profileFromRows(records, records.flatMap(profileRowsOf));
+    }
+    // То же по шагам, чтобы страница не замирала: onStep(сделано, всего) между партиями
+    async function buildProfileAsync(list, onStep) {
+      const records = simRecords(list);
+      const rows = [];
+      for (let i = 0; i < records.length; i++) {
+        onStep(i, records.length);
+        await simYield();
+        rows.push(...profileRowsOf(records[i]));
+      }
+      return profileFromRows(records, rows);
+    }
+    function profileFromRows(records, rows) {
       const share = (list2, key) => {
         const c = {};
         list2.forEach((r) => { c[r[key]] = (c[r[key]] || 0) + 1; });
@@ -4254,6 +4275,11 @@
       return profile;
     }
     // Статистика игрока в том же виде, что у ботов. Начало концовки — из записи или переигровкой
+    const playerMemo = new Map();
+    function playerRowOf(d) {
+      if (!playerMemo.has(d.id)) playerMemo.set(d.id, playerRows([d], simKindOf(d))[0] || null);
+      return playerMemo.get(d.id);
+    }
     function playerRows(list, kind = 'screen') {
       const saved = seek;
       const wasSim = SIM;
@@ -4279,7 +4305,16 @@
     // ----- Вкладка «Симуляции»: боты играют вашу партию — та же остановка, укрытие и старт
     const SIM_RESULTS_KEY = 'hs_sim_results';
     const SIM_RUNS = { twin: 5, smart: 3 }; // партий каждого бота на одну вашу
-    let simJob = null; // { id, done, total, cancel }
+    let simJob = null; // { id, stage, done, total, cancel }
+    // Пауза, чтобы браузер успел перерисовать страницу между тяжёлыми шагами
+    const simYield = () => new Promise((resolve) => {
+      let done = false;
+      const go = () => { if (!done) { done = true; setTimeout(resolve, 0); } };
+      requestAnimationFrame(go);
+      setTimeout(go, 50);
+    });
+    const simSpinner = '<span class="inline-block w-3.5 h-3.5 rounded-full border-2 border-amber-200/30 border-t-amber-200 animate-spin align-[-2px] mr-1.5"></span>';
+    const simLoading = (text) => `<div class="flex items-center gap-2 py-6 justify-center text-xs text-amber-200">${simSpinner}${text}</div>`;
     let simPicked = null;
     const simSaved = () => { try { return (JSON.parse(localStorage.getItem(SIM_RESULTS_KEY)) || {}).games || {}; } catch (err) { return {}; } };
     // Законченные партии в зоне из истории браузера, новые сверху
@@ -4302,30 +4337,58 @@
       const d = simGames().find((x) => x.id === id);
       if (!d) return;
       const setup = simSetup(d);
-      const kinds = buildProfile(readHistory()).kinds;
-      const profile = kinds[setup.real ? 'real' : 'screen'] || kinds.screen || kinds.real || null;
       const plan = [...Array(SIM_RUNS.twin).fill('twin'), ...Array(SIM_RUNS.smart).fill('smart')];
-      simJob = { id, done: 0, total: plan.length, cancel: false };
-      const rows = { twin: [], smart: [] };
+      simJob = { id, stage: 'Разбираю вашу партию', done: 0, total: 0, cancel: false };
       renderSimPanel();
-      for (let i = 0; i < plan.length && !simJob.cancel; i++) {
-        await new Promise((r) => setTimeout(r, 0));
-        rows[plan[i]].push(...simBatch(plan[i], 1, i, profile, setup));
-        simJob.done = i + 1;
+      await simYield();
+      const me = playerRowOf(d);
+      const kinds = (await buildProfileAsync(readHistory(), (i, n) => {
+        Object.assign(simJob, { stage: 'Учу двойника по вашим партиям', done: i, total: n });
         renderSimProgress();
+      })).kinds;
+      const profile = kinds[setup.real ? 'real' : 'screen'] || kinds.screen || kinds.real || null;
+      const rows = { twin: [], smart: [] };
+      for (let i = 0; i < plan.length && !simJob.cancel; i++) {
+        Object.assign(simJob, { stage: `Играет ${plan[i] === 'smart' ? 'умный бот' : 'двойник'}`, done: i, total: plan.length });
+        renderSimProgress();
+        await simYield();
+        rows[plan[i]].push(...simBatch(plan[i], 1, i, profile, setup));
       }
       simJob = null;
       if (rows.twin.length || rows.smart.length) {
         const games = simSaved();
-        games[id] = { ...rows, at: new Date().toISOString() };
+        games[id] = { ...rows, me, at: new Date().toISOString() };
         const keep = Object.fromEntries(Object.entries(games).sort((x, y) => (x[1].at < y[1].at ? 1 : -1)).slice(0, 20));
         try { localStorage.setItem(SIM_RESULTS_KEY, JSON.stringify({ games: keep })); } catch (err) { /* без сохранения */ }
       }
       if (appRole === 'sim') renderSimPanel();
     }
     function renderSimProgress() {
-      const el = document.getElementById('simProgress');
-      if (el && simJob) el.textContent = `Боты играют вашу партию: ${simJob.done} из ${simJob.total}`;
+      const box = document.getElementById('simProgress');
+      if (!box || !simJob) return;
+      // Рамку с кнопкой «Остановить» рисуем один раз, дальше меняем только надпись и полосу
+      if (!box.querySelector('[data-sim-bar]')) {
+        box.innerHTML = `<div class="space-y-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 p-2.5">
+            <p class="text-xs text-amber-200 tabular-nums">${simSpinner}<span data-sim-text></span></p>
+            <div class="h-1.5 rounded-full bg-white/10 overflow-hidden"><div data-sim-bar class="h-full bg-amber-300 transition-all" style="width:0%"></div></div>
+            <button type="button" data-sim="stop" class="text-[11px] text-[#8b949e] underline">Остановить</button>
+          </div>`;
+      }
+      const share = simJob.total ? simJob.done / simJob.total : 0;
+      box.querySelector('[data-sim-text]').textContent = `${simJob.stage}${simJob.total ? `: ${simJob.done + 1} из ${simJob.total}` : '…'}`;
+      box.querySelector('[data-sim-bar]').style.width = `${Math.round(share * 100)}%`;
+    }
+    // Вкладка открывается сразу с надписью «Загружаю», тяжёлый счёт — после перерисовки
+    async function openSimPanel(text = 'Загружаю разбор партий…') {
+      const box = document.getElementById('simPanel');
+      const d = simGames().find((x) => x.id === simPicked) || simGames()[0];
+      if (box && d && !playerMemo.has(d.id) && !(simSaved()[d.id] || {}).me) {
+        box.innerHTML = simLoading(text);
+        await simYield();
+      }
+      if (appRole !== 'sim') return;
+      renderSimPanel();
+      autoSim();
     }
     // При открытии вкладки последнюю партию, которую боты ещё не играли, прогоняем сразу
     function autoSim() {
@@ -4350,8 +4413,9 @@
       if (!games.some((d) => d.id === simPicked)) simPicked = games[0].id;
       const d = games.find((x) => x.id === simPicked);
       const real = simKindOf(d) === 'real';
-      const me = simSummary(playerRows([d], simKindOf(d)));
       const res = saved[d.id] || {};
+      const meRow = res.me || (simJob && simJob.id === d.id && !playerMemo.has(d.id) ? null : playerRowOf(d));
+      const me = meRow ? simSummary([meRow]) : null;
       const twin = simSummary(res.twin || []);
       const smart = simSummary(res.smart || []);
       const when = (x) => new Date(x.finishedAt || 0).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -4379,7 +4443,7 @@
         const done = games.filter((x) => simKindOf(x) === kind && saved[x.id]);
         if (!done.length) return '';
         const avg = (f) => { const v = done.map(f).filter((t) => t !== null); return v.length ? v.reduce((a, t) => a + t, 0) / v.length : null; };
-        const meT = avg((x) => { const m = simSummary(playerRows([x], kind)); return m ? m.total : null; });
+        const meT = avg((x) => { const m = saved[x.id].me || playerRowOf(x); return m ? m.clock + m.bonus : null; });
         const tw = avg((x) => { const m = simSummary(saved[x.id].twin || []); return m ? m.total : null; });
         const sm = avg((x) => { const m = simSummary(saved[x.id].smart || []); return m ? m.total : null; });
         const show = (v) => (v === null ? '—' : hm(v));
@@ -4398,8 +4462,7 @@
         <ul class="text-xs space-y-0.5">${verdict('Против двойника', twin)}${verdict('Против умного бота', smart)}</ul>
         <p class="text-[11px] leading-snug text-[#8b949e]">Меньше итог прячущегося (время ищущих + бонусы с его руки) — лучше для ищущих.${real ? ' Ваше время — по настоящим часам, у ботов — по расчётной дороге, как на экране. Разница подскажет, насколько расчёт отличается от жизни.' : ''}</p>` : busy ? '' : '<p class="text-xs text-[#c9d1d9]">Боты эту партию ещё не играли.</p>'}
         <button type="button" data-sim="run" data-value="${escapeHtml(d.id)}" ${busy ? 'disabled' : ''} class="${btn} bg-[#ff4b2a] text-white hover:bg-[#e84020] disabled:opacity-40">${saved[d.id] ? 'Прогнать ещё раз' : 'Прогнать ботов'}: двойник ×${SIM_RUNS.twin}, умный ×${SIM_RUNS.smart}</button>
-        <p id="simProgress" class="text-xs text-amber-200 tabular-nums">${!busy && res.at ? `Прогон: ${new Date(res.at).toLocaleString('ru-RU')}` : ''}</p>
-        ${busy ? '<button type="button" data-sim="stop" class="w-full py-1.5 text-xs text-[#8b949e] underline">Остановить</button>' : ''}
+        <div id="simProgress" class="text-xs text-[#8b949e] tabular-nums">${!busy && res.at ? `Прогон: ${new Date(res.at).toLocaleString('ru-RU')}` : ''}</div>
         ${overall ? `<div class="space-y-1 pt-2"><p class="text-xs font-semibold text-[#e6edf3]">Все прогнанные партии: средний итог прячущегося</p>
           <table class="w-full text-xs tabular-nums"><thead><tr class="text-[#8b949e]"><th></th><th class="text-right font-semibold px-1">Вы</th><th class="text-right font-semibold px-1">Двойник</th><th class="text-right font-semibold px-1">Умный</th></tr></thead><tbody>${overall}</tbody></table></div>` : ''}
         <p class="text-[11px] leading-snug text-[#6e7681]">Ваша текущая игра не меняется. Большие прогоны на случайных партиях — командой node tools/sim.js.</p>`;

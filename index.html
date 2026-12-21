@@ -1775,7 +1775,7 @@
 
     let appRole = 'seeker';
     // Состояние интерфейса (не сохраняется): что открыто на телефоне, карточка ответа, последний бросок кубиков
-    const ui = { sheet: null, view: null, answer: null, answerTimer: null, dice: null, seen: null, lastArea: null };
+    const ui = { hover: null, hoverDraft: null, mapArgs: null, sheet: null, view: null, answer: null, answerTimer: null, dice: null, seen: null, lastArea: null };
     let armedAction = null; // кнопка, ждущая второго нажатия
     let popupChangedAt = -1000;
     const newSeek = () => ({
@@ -1813,7 +1813,8 @@
     function storageSet(key, value) {
       try { localStorage.setItem(key, value); } catch (err) { /* без памяти браузера игра идёт до перезагрузки */ }
     }
-    const saveSeek = () => { if (!SIM) storageSet(SEEK_STORE_KEY, JSON.stringify(seek)); };
+    // Пока мышь над плиткой, в памяти остаётся выбранный вопрос, а не примеряемый
+    const saveSeek = () => { if (!SIM) storageSet(SEEK_STORE_KEY, JSON.stringify(ui.hoverDraft ? { ...seek, draft: ui.hoverDraft } : seek)); };
 
     function loadSeek() {
       try {
@@ -3378,7 +3379,9 @@
       if (thermoClamps()) seek.pin = thermoPoint(seek.pin);
       const { stops, emptiedBy } = remainingStops();
       const alive = aliveQuarters(stops);
-      drawSeekerMap(computeArea(alive), stops, alive);
+      const area = computeArea(alive);
+      drawSeekerMap(area, stops, alive);
+      ui.mapArgs = [area, stops, alive];
       // Для разбора: когда началась концовка — область меньше 1 км² (время на часах, вопросов и проверок к этому моменту)
       if (isZone() && gameOn() && !seek.game.small && zoneArea(stops.length) < 1) {
         seek.game.small = { clock: seek.game.clock, questions: seek.questions.length, searches: seek.game.searches.length };
@@ -3650,6 +3653,50 @@
       ui.stops.forEach((s) => { if (type.test(question, infoOf(s)) === 0) yes += 1; });
       return { yes: zoneArea(yes), no: zoneArea(ui.stops.length - yes), labels: type.options(question) };
     }
+
+    // Подпись в углу карты (компьютер): сколько останется при «да» и при «нет»
+    function legendHtml() {
+      const yn = yesNoLeft(currentQuestion());
+      return yn ? `<div class="u-legend u-glass" style="left: 16px; top: 16px"><span><i style="background: #6ee7b7"></i>${escapeHtml(yn.labels[0])} — останется<b>${fmtKm2(yn.yes)}</b></span><span><i style="background: #fca5a5"></i>${escapeHtml(yn.labels[1])} — останется<b>${fmtKm2(yn.no)}</b></span></div>` : '';
+    }
+    // Плитка доски → черновик вопроса: 'radar|r|1000', 'places|set|parks', 'height'
+    function applyPick(value) {
+      const [type, field, raw] = String(value).split('|');
+      if (!QUESTION_TYPES[type]) return false;
+      seek.draft.type = type;
+      if (field) seek.draft[field] = field === 'r' || field === 'd' ? Number(raw) : raw;
+      return true;
+    }
+    // Наведение на плитку (компьютер): карта и подпись показывают этот вопрос, выбранный не меняется
+    function previewMap() {
+      if (!ui.mapArgs) return;
+      drawSeekerMap(...ui.mapArgs);
+      const top = document.getElementById('uTop');
+      const old = top.querySelector('.u-legend');
+      if (old) old.remove();
+      top.insertAdjacentHTML('beforeend', legendHtml());
+    }
+    function endHover() {
+      if (!ui.hoverDraft) return;
+      seek.draft = ui.hoverDraft;
+      ui.hoverDraft = null;
+      ui.hover = null;
+      previewMap();
+    }
+    const HOVER_TILE = '#uLeft [data-seek="pick"]';
+    document.addEventListener('mouseover', (e) => {
+      const tile = e.target.closest && e.target.closest(HOVER_TILE);
+      if (!tile || !isDesk() || !isAsking() || !ui.mapArgs || ui.hover === tile.dataset.value) return;
+      if (!ui.hoverDraft) ui.hoverDraft = { ...seek.draft };
+      ui.hover = tile.dataset.value;
+      applyPick(tile.dataset.value);
+      previewMap();
+    });
+    document.addEventListener('mouseout', (e) => {
+      if (!ui.hoverDraft || !(e.target.closest && e.target.closest(HOVER_TILE))) return;
+      const to = e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(HOVER_TILE);
+      if (!to) endHover();
+    });
 
     // ----- Карточка вопроса: что спросим, чего это стоит, кнопка «Задать»
     function setupHtml(desk) {
@@ -3995,8 +4042,7 @@
 
       // Верх карты
       const chips = curses.map((c) => `<button type="button" data-ui="curse" class="u-cursechip">${uIcon('curse', 15)}${escapeHtml(CARDS[c.id].name)}${c.until ? ` · ${Math.max(0, c.until - g.clock)} мин` : BLOCK_CURSES.includes(c.id) ? ' · вопросы закрыты' : ''}</button>`).join('');
-      const yn = desk && asking ? yesNoLeft(currentQuestion()) : null;
-      const legend = yn ? `<div class="u-legend u-glass" style="left: 16px; top: 16px"><span><i style="background: #6ee7b7"></i>${escapeHtml(yn.labels[0])} — останется<b>${fmtKm2(yn.yes)}</b></span><span><i style="background: #fca5a5"></i>${escapeHtml(yn.labels[1])} — останется<b>${fmtKm2(yn.no)}</b></span></div>` : '';
+      const legend = desk && asking ? legendHtml() : '';
       const layersBtn = `<button type="button" data-ui="layers" class="u-fab u-glass u-ab" style="top: ${desk ? 16 : 'max(12px, env(safe-area-inset-top))'}${desk ? 'px' : ''}; right: ${desk ? 16 : 12}px" aria-label="Слои карты">${uIcon('layers')}</button>`;
       document.getElementById('uTop').innerHTML = desk
         ? `${layersBtn}${legend}${asking && gameOn() && isReal() ? `<button type="button" data-seek="locate" class="u-fab u-glass u-ab${seek.follow !== false ? ' on' : ''}" style="top: 68px; right: 16px" aria-label="Карта за мной">${uIcon('locate')}</button>` : ''}`
@@ -4041,7 +4087,7 @@
       if (desk) {
         document.getElementById('uLeft').innerHTML = asking ? `<div class="u-row"><span style="font-size: 16px; font-weight: 800">Hide + Seek</span><span class="u-sub" style="font-size: 12px">${g ? `${g.real ? 'вживую' : 'на экране'}${g.start ? ` · ${escapeHtml(g.start)}` : ''}` : 'прячется человек'}</span>${g && g.real ? `<i style="margin-left: auto; width: 8px; height: 8px; border-radius: 4px; background: ${meNow() ? '#34d399' : '#6e7681'}"></i>` : ''}</div>
           ${statsHtml()}${conflictHtml()}${chips ? `<div style="display: flex; flex-wrap: wrap; gap: 6px">${chips}</div>` : ''}
-          <div class="u-row" style="justify-content: space-between"><span class="u-lh" style="padding: 0">Вопросы</span><span class="u-sub">${cursed ? 'примерить можно, спросить — после проклятия' : 'клик по плитке — вопрос на карте'}</span></div>
+          <div class="u-row" style="justify-content: space-between"><span class="u-lh" style="padding: 0">Вопросы</span><span class="u-sub">${cursed ? 'примерить можно, спросить — после проклятия' : 'наведите — покажу на карте'}</span></div>
           ${boardHtml(true)}
           <div class="u-card tight" style="margin-top: auto; box-shadow: none; background: var(--u-bg); border-color: ${colorOf(seek.draft.type)}66">${setupHtml(true)}</div>
           ${gameOn() ? `<button type="button" data-ui="search" class="u-btn" style="font-weight: 700">${isReal() && isZone() ? `${uIcon('flag')}Нашёл` : `${uIcon('search')}Он здесь?`} <span class="u-kbd">F</span></button>` : ''}
@@ -4068,7 +4114,7 @@
         setTimeout(() => map.invalidateSize(), 50);
       }
     }
-    deskMQ.addEventListener('change', () => renderUI());
+    deskMQ.addEventListener('change', () => { renderUI(); if (ui.view === 'games' && !simJob) renderSimPanel(); });
 
     // Кнопки интерфейса, которые не меняют игру
     function handleUi(action, value) {
@@ -4188,11 +4234,10 @@
       }
       const hidePanel = () => { ui.sheet = null; };
       if (action === 'pick') {
-        // Плитка доски: тип вопроса и сразу расстояние или набор
-        const [type, field, raw] = String(value).split('|');
-        if (!QUESTION_TYPES[type]) return;
-        seek.draft.type = type;
-        if (field) seek.draft[field] = field === 'r' || field === 'd' ? Number(raw) : raw;
+        // Плитка доски: тип вопроса и сразу расстояние или набор (то, что показывали наведением, становится выбором)
+        ui.hoverDraft = null;
+        ui.hover = null;
+        if (!applyPick(value)) return;
         ui.sheet = 'setup';
       } else if (action === 'type') {
         seek.draft.type = value;
@@ -4322,6 +4367,7 @@
         return;
       }
       if (!isDesk() || !isAsking() || ui.view || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Enter') endHover();
       if (e.key === 'Enter' && gameOn() && !curseBlocked() && draftReady() && !(e.target.closest && e.target.closest('button'))) handleSeekAction('ask');
       else if (/^[1-5]$/.test(e.key)) {
         const types = CATEGORIES[Number(e.key) - 1].types;
@@ -4531,8 +4577,10 @@
       let small = null;
       let asked = 0;
       let searches = 0;
+      const trace = []; // для графика: [минуты, км² осталось]
       for (let step = 0; step < 90 && gameOn(); step++) {
         const { stops } = remainingStops();
+        trace.push([game.clock, Math.round(zoneArea(stops.length) * 1000) / 1000]);
         if (small === null && zoneArea(stops.length) < 1) small = game.clock;
         // Проклятия-задания: бросок и турагент — кнопками, остальные бот снимает за 15 мин
         for (const c of [...activeCurses()]) {
@@ -4556,8 +4604,9 @@
         }
       }
       if (gameOn()) finishGame('found');
+      trace.push([game.clock, Math.round(zoneArea(remainingStops().stops.length) * 1000) / 1000]);
       const curses = game.log.filter((l) => CARDS[l.id] && CARDS[l.id].curse && !/^(Посадка|Проклятие закончилось|sim|Вопрос у моста|Вы побывали|Выпало|Слово|Не отгадали)/.test(l.text) && !/запрещён/.test(l.text)).length;
-      return { start: start.name, clock: game.clock, bonus: game.bonus || 0, asked, searches, spotted: Boolean(game.spotted), endgame: small === null ? 0 : game.clock - small, curses };
+      return { start: start.name, clock: game.clock, bonus: game.bonus || 0, asked, searches, spotted: Boolean(game.spotted), endgame: small === null ? 0 : game.clock - small, curses, trace };
     }
     // Пачка партий подряд (для tools/sim.js). Состояние игры не трогает: возвращает как было
     function simBatch(kind, games, offset = 0, profile = null, setup = null) {
@@ -4689,6 +4738,67 @@
         seek = saved;
         SIM = wasSim;
       }
+    }
+    // Площадь по времени у человека: [минуты, км²] после каждого ответа (по записи партии; у старых партий без времени ответов — нет)
+    const traceMemo = new Map();
+    function playerTrace(d) {
+      if (traceMemo.has(d.id)) return traceMemo.get(d.id);
+      let out = null;
+      const rec = simRecords([d])[0];
+      if (rec && rec.clock && rec.questions.every((q) => typeof q.t === 'number')) {
+        const saved = seek;
+        const wasSim = SIM;
+        SIM = true;
+        try {
+          const before = [];
+          simReplay(rec, (q, stops) => before.push(zoneArea(stops.length)));
+          seek.questions = rec.questions.map((x) => ({ ...x }));
+          const last = zoneArea(remainingStops().stops.length);
+          const r3 = (v) => Math.round(v * 1000) / 1000;
+          out = [[0, r3(before[0])], ...rec.questions.map((q, i) => [q.t, r3(i + 1 < before.length ? before[i + 1] : last)]), [rec.clock, r3(last)]];
+        } finally {
+          seek = saved;
+          SIM = wasSim;
+        }
+      }
+      traceMemo.set(d.id, out);
+      return out;
+    }
+    // График «Оставшаяся площадь по времени»: ступеньки, площадь по логарифмической шкале.
+    // У ботов несколько партий: тонкие линии — все, жирная — партия с медианным временем
+    function areaChartHtml(series, hm) {
+      const W = isDesk() ? 760 : 420, H = isDesk() ? 270 : 300, L = 52, R = 12, T = 14, B = 26;
+      const all = series.flatMap((x) => x.runs);
+      if (!all.length) return '';
+      const maxT = Math.max(60, ...all.map((r) => r[r.length - 1][0]));
+      const values = all.flat().map((p) => p[1]).filter((v) => v > 0);
+      const top = Math.max(100, ...values);
+      const bottom = Math.max(0.05, Math.min(1, ...values) * 0.7);
+      const lt = Math.log10(top), lb = Math.log10(bottom);
+      const x = (t) => L + (t / maxT) * (W - L - R);
+      const y = (v) => T + ((lt - Math.log10(Math.max(v, bottom))) / (lt - lb)) * (H - T - B);
+      const path = (r) => r.map(([t, v], i) => (i ? `H${x(t).toFixed(1)} V${y(v).toFixed(1)}` : `M${x(t).toFixed(1)} ${y(v).toFixed(1)}`)).join(' ');
+      const hours = Array.from({ length: Math.floor(maxT / 60) + 1 }, (_, i) => i);
+      const step = maxT > 480 ? 2 : 1;
+      const grid = hours.map((h) => `<path d="M${x(h * 60).toFixed(1)} ${T} V${H - B}" stroke="rgba(255,255,255,0.06)"/>${h % step ? '' : `<text x="${x(h * 60) + 3}" y="${H - 8}" fill="#8b949e" font-size="11">${h} ч</text>`}`).join('');
+      const ticks = [100, 10, 1, 0.1].filter((v) => v <= top && v >= bottom).map((v) => `<path d="M${L} ${y(v).toFixed(1)} H${W - R}" stroke="rgba(255,255,255,${v === 1 ? 0.16 : 0.06})" ${v === 1 ? 'stroke-dasharray="4 4"' : ''}/><text x="${L - 6}" y="${y(v) + 4}" fill="#8b949e" font-size="11" text-anchor="end">${String(v).replace('.', ',')} км²</text>`).join('');
+      const keys = [];
+      const lines = series.map((sr) => {
+        if (!sr.runs.length) return '';
+        const sorted = [...sr.runs].sort((a, b) => a[a.length - 1][0] - b[b.length - 1][0]);
+        const main = sorted[Math.floor((sorted.length - 1) / 2)];
+        const dash = sr.dash ? 'stroke-dasharray="7 5"' : '';
+        const faint = sr.runs.length > 1 ? sr.runs.filter((r) => r !== main).map((r) => `<path d="${path(r)}" fill="none" stroke="${sr.color}" stroke-opacity="0.28" stroke-width="1.5" ${dash}/>`).join('') : '';
+        keys.push(`<span style="display: inline-flex; align-items: center; gap: 6px; color: ${sr.color}; font-weight: 700"><i style="width: 16px; height: 0; border-top: 3px ${sr.dash ? 'dashed' : 'solid'} ${sr.color}"></i>${sr.name} · ${hm(main[main.length - 1][0])}${sr.runs.length > 1 ? `<span style="font-weight: 500; color: #8b949e">медиана из ${sr.runs.length}</span>` : ''}</span>`);
+        return `${faint}<path d="${path(main)}" fill="none" stroke="${sr.color}" stroke-width="2.5" stroke-linejoin="round" ${dash}/>`;
+      }).join('');
+      const missing = series.filter((sr) => sr.bot && !sr.runs.length && sr.had).map((sr) => sr.name);
+      return `<div style="border-radius: 14px; background: #0d1117; border: 1px solid rgba(255,255,255,0.1); padding: 12px 12px 6px; display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 11px; font-weight: 700; color: #8b949e; letter-spacing: 0.04em">ОСТАВШАЯСЯ ПЛОЩАДЬ ПО ВРЕМЕНИ</span>
+        <div style="display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px">${keys.join('')}</div>
+        <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Оставшаяся площадь по времени" style="display: block; font-family: inherit; font-variant-numeric: tabular-nums">${grid}${ticks}${lines}</svg>
+        <span style="font-size: 11px; color: #8b949e">Время — по часам ищущих. Пунктир по горизонтали — 1 км², дальше концовка.${missing.length ? ` ${missing.join(' и ')}: линии появятся после нового прогона.` : ''}</span>
+      </div>`;
     }
     function simSummary(rows) {
       if (!rows.length) return null;
@@ -4853,6 +4963,11 @@
           <tbody>${lines.map(([label, f]) => `<tr class="border-t border-white/5"><td class="py-1 pr-1 text-[#c9d1d9]">${label}</td>${cols.map(([, x]) => `<td class="py-1 px-1 text-right text-[#e6edf3]">${x ? f(x) : '—'}</td>`).join('')}</tr>`).join('')}
             <tr class="border-t border-white/5 text-[#8b949e]"><td class="py-1 pr-1">Разброс итога</td><td></td><td class="py-1 px-1 text-right">${range(res.twin)}</td><td class="py-1 px-1 text-right">${range(res.smart)}</td></tr></tbody>
         </table></div>
+        ${areaChartHtml([
+          { name: 'Вы', color: '#fbbf24', runs: playerTrace(d) ? [playerTrace(d)] : [] },
+          { name: 'Умный', color: '#c4b5fd', bot: true, had: Boolean(smart), runs: (res.smart || []).map((r) => r.trace).filter((t) => Array.isArray(t) && t.length > 1) },
+          { name: 'Двойник', color: '#93c5fd', dash: true, bot: true, had: Boolean(twin), runs: (res.twin || []).map((r) => r.trace).filter((t) => Array.isArray(t) && t.length > 1) }
+        ], hm)}
         <ul class="text-xs space-y-0.5">${verdict('Против двойника', twin)}${verdict('Против умного бота', smart)}</ul>
         <p class="text-[11px] leading-snug text-[#8b949e]">Меньше итог прячущегося (время ищущих + бонусы с его руки) — лучше для ищущих.${real ? ' Ваше время — по настоящим часам, у ботов — по расчётной дороге, как на экране. Разница подскажет, насколько расчёт отличается от жизни.' : ''}</p>` : busy ? '' : '<p class="text-xs text-[#c9d1d9]">Боты эту партию ещё не играли.</p>'}
         <button type="button" data-sim="run" data-value="${escapeHtml(d.id)}" ${busy ? 'disabled' : ''} class="${btn} bg-[#ff4b2a] text-white hover:bg-[#e84020] disabled:opacity-40">${saved[d.id] ? 'Прогнать ещё раз' : 'Прогнать ботов'}: двойник ×${SIM_RUNS.twin}, умный ×${SIM_RUNS.smart}</button>

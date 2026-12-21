@@ -218,14 +218,14 @@
     .u-chiprow { position: absolute; z-index: 1001; top: calc(max(12px, env(safe-area-inset-top)) + 52px); left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
     .u-cursechip { pointer-events: auto; height: 34px; border-radius: 10px; border: 0; background: rgba(91,33,182,0.95); display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 12px; font-weight: 600; color: #ede9fe; cursor: pointer; }
     .u-alert { pointer-events: auto; border-radius: 10px; background: rgba(127,29,29,0.92); border: 1px solid rgba(248,113,113,0.5); color: #fecaca; font-size: 12px; line-height: 1.35; padding: 8px 10px; max-width: 420px; }
-    .u-status { position: absolute; z-index: 1001; left: 12px; bottom: calc(var(--u-attr, 0px) + 100px + env(safe-area-inset-bottom)); max-width: calc(100% - 110px); border-radius: 12px; padding: 8px 12px; font-size: 12px; display: flex; align-items: center; gap: 8px; color: var(--u-muted); }
+    .u-status { position: absolute; z-index: 1001; left: 12px; bottom: calc(var(--u-attr, 0px) + 152px + env(safe-area-inset-bottom)); max-width: calc(100% - 110px); border-radius: 12px; padding: 8px 12px; font-size: 12px; display: flex; align-items: center; gap: 8px; color: var(--u-muted); }
     .u-status b { color: var(--u-txt); }
     .u-askfab { position: absolute; z-index: 1001; right: 20px; bottom: calc(var(--u-attr, 0px) + 16px + env(safe-area-inset-bottom)); width: 76px; height: 76px; border-radius: 38px; border: 0; background: var(--u-amber); color: #10151c; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(0,0,0,0.55); cursor: pointer; }
     .u-askfab.cursed { background: #2e1065; color: var(--u-vio); border: 2px solid var(--u-vio); }
     .u-searchfab { position: absolute; z-index: 1001; left: 20px; bottom: calc(var(--u-attr, 0px) + 24px + env(safe-area-inset-bottom)); width: 60px; height: 60px; border-radius: 30px; color: var(--u-txt); display: flex; align-items: center; justify-content: center; cursor: pointer; }
     .u-foundfab { position: absolute; z-index: 1001; left: 16px; bottom: calc(var(--u-attr, 0px) + 24px + env(safe-area-inset-bottom)); height: 60px; padding: 0 20px; border-radius: 30px; border: 1px solid rgba(52,211,153,0.55); background: rgba(6,78,59,0.92); color: #a7f3d0; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; cursor: pointer; }
-    .u-follow, .u-route { position: absolute; z-index: 1001; right: 34px; bottom: calc(var(--u-attr, 0px) + 106px + env(safe-area-inset-bottom)); width: 48px; height: 48px; text-decoration: none; }
-    .u-route { bottom: calc(var(--u-attr, 0px) + 164px + env(safe-area-inset-bottom)); }
+    .u-follow { position: absolute; z-index: 1001; left: 50%; transform: translateX(-50%); bottom: calc(var(--u-attr, 0px) + 30px + env(safe-area-inset-bottom)); width: 60px; height: 48px; border-radius: 24px; }
+    .u-route { position: absolute; z-index: 1001; left: 28px; bottom: calc(var(--u-attr, 0px) + 96px + env(safe-area-inset-bottom)); width: 44px; height: 44px; border-radius: 22px; text-decoration: none; }
     .u-follow.on { color: #7dd3fc; border-color: rgba(56,189,248,0.5); }
     #uSheet { position: absolute; z-index: 1004; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); max-height: calc(100% - 90px); overflow-y: auto; overscroll-behavior: contain; }
     .u-card { border-radius: 22px; background: var(--u-panel); border: 1px solid var(--u-line); box-shadow: 0 -8px 30px rgba(0,0,0,0.5); padding: 16px; display: flex; flex-direction: column; gap: 12px; color: var(--u-txt); }
@@ -4057,7 +4057,7 @@
         bottom = `${statusChipHtml()}
           ${gameOn() ? (realZone ? `<button type="button" data-ui="search" class="u-foundfab">${uIcon('flag', 20)}Нашёл</button>` : `<button type="button" data-ui="search" class="u-searchfab u-glass" aria-label="Он здесь?">${uIcon('search', 26)}</button>`) : ''}
           ${gameOn() ? `<button type="button" data-seek="locate" class="u-fab u-glass u-follow${isReal() && seek.follow !== false ? ' on' : ''}" aria-label="${isReal() ? 'Пин за мной' : 'Пин ко мне'}">${uIcon('locate', 22)}</button>` : ''}
-          ${gameOn() && !(isReal() && seek.follow !== false) ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${seek.pin.map((v) => v.toFixed(5)).join(',')}&travelmode=transit" target="_blank" rel="noopener" class="u-fab u-glass u-route" aria-label="Маршрут до пина">${uIcon('route', 21)}</a>` : ''}
+          ${gameOn() && !(isReal() && seek.follow !== false) ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${seek.pin.map((v) => v.toFixed(5)).join(',')}&travelmode=transit" target="_blank" rel="noopener" class="u-fab u-glass u-route" aria-label="Маршрут до пина">${uIcon('route', 19)}</a>` : ''}
           <button type="button" data-ui="pick" class="u-askfab${cursed ? ' cursed' : ''}" aria-label="Задать вопрос">${uIcon('ask', 34)}</button>`;
       }
       if (desk) {

@@ -2711,17 +2711,34 @@
         name: 'Парки', ask: 'парков',
         places: [['Парк Ваке', 41.7087, 44.7476], ['Парк Киквидзе', 41.7481, 44.7898], ['Дигомский лесопарк', 41.7683, 44.772], ['Парк Рике', 41.6931, 44.8103], ['Парк Згвисубани', 41.7771, 44.8156], ['Парк Навои, Варкетили', 41.6959, 44.8737]]
       },
+      // Старые наборы (до 21.12.2026): у одного места была половина карты. Новые вопросы их не берут, старые партии читаются
       markets: {
+        legacy: true,
         name: 'Рынки', ask: 'рынков',
         places: [['Дезертирский рынок', 41.72117, 44.79422], ['Рынок Дидубе', 41.75067, 44.77928], ['Рынок Навтлуги', 41.68401, 44.85325], ['Сухой мост', 41.70124, 44.80331], ['Рынок Кавтарадзе', 41.7221, 44.738]]
       },
       stadiums: {
+        legacy: true,
         name: 'Стадионы', ask: 'стадионов',
         places: [['Динамо Арена', 41.72303, 44.7898], ['Стадион Месхи', 41.70981, 44.74627], ['Стадион Шевардени', 41.67467, 44.85988], ['Стадион Авчала', 41.7995, 44.79985], ['База «Динамо» в Дигоми', 41.76087, 44.77598]]
       },
       universities: {
+        legacy: true,
         name: 'Университеты', ask: 'университетов',
         places: [['ТГУ, первый корпус', 41.70995, 44.77844], ['ТГУ, Сабуртало', 41.71707, 44.72138], ['Медицинский университет', 41.72716, 44.754], ['Университет Ильи', 41.71248, 44.7491], ['Аграрный университет', 41.80588, 44.76827], ['Кавказский университет', 41.77026, 44.80168]]
+      },
+      // Новые наборы (декабрь 2026, OpenStreetMap): места разнесены так, что каждому достаётся 13–24% карты
+      markets2: {
+        name: 'Рынки', ask: 'рынков',
+        places: [['Дезертирский рынок', 41.72117, 44.79422], ['Рынок Элиава', 41.73038, 44.77948], ['Рынок Навтлуги', 41.68404, 44.85324], ['Рынок Дидубе', 41.75045, 44.77919], ['Овечий рынок в Авчале', 41.82236, 44.79262], ['Сванский базар в Варкетили', 41.70016, 44.86896]]
+      },
+      stadiums2: {
+        name: 'Стадионы', ask: 'стадионов',
+        places: [['Динамо Арена', 41.72303, 44.7898], ['Стадион Месхи', 41.70981, 44.74627], ['Стадион Шевардени', 41.67467, 44.85988], ['Стадион Спаери', 41.70247, 44.83662], ['Стадион в Глдани', 41.80139, 44.83753], ['Стадион в Дигоми', 41.79059, 44.75095]]
+      },
+      universities2: {
+        name: 'Университеты', ask: 'университетов',
+        places: [['ТГУ, первый корпус', 41.70995, 44.77842], ['Медицинский университет', 41.72704, 44.75304], ['Свободный и Аграрный университеты', 41.80591, 44.76831], ['Кавказский международный университет', 41.77016, 44.80169], ['Международный Черноморский университет', 41.74265, 44.86286], ['Международный университет Грузии', 41.73221, 44.82165]]
       }
     };
     const PLACE_RADIUS = 1000;
@@ -2932,7 +2949,8 @@
 
     // Вопрос, который получится, если задать его сейчас: место всегда берётся от пина
     function currentQuestion() {
-      const { type, r, a, d, lm, ax, set } = seek.draft;
+      const { type, r, a, d, lm, ax } = seek.draft;
+      const set = PLACE_SETS[seek.draft.set] && !PLACE_SETS[seek.draft.set].legacy ? seek.draft.set : 'malls';
       if (type === 'thermo') return { type, a, b: seek.pin, d };
       const extra = { radar: { r }, landmark: { lm }, compass: { ax }, places: { set } }[type];
       return { type, p: seek.pin, ...extra };
@@ -2988,11 +3006,11 @@
     ];
     const categoryOf = (type) => CATEGORIES.findIndex((c) => c.types.includes(type));
     const CARDS = {
-      b3: { n: 25, min: 3, name: '+3 мин' },
-      b6: { n: 15, min: 6, name: '+6 мин' },
-      b9: { n: 10, min: 9, name: '+9 мин' },
-      b12: { n: 3, min: 12, name: '+12 мин' },
-      b18: { n: 2, min: 18, name: '+18 мин' },
+      b3: { n: 25, min: 5, name: '+5 мин' },
+      b6: { n: 15, min: 10, name: '+10 мин' },
+      b9: { n: 10, min: 15, name: '+15 мин' },
+      b12: { n: 3, min: 20, name: '+20 мин' },
+      b18: { n: 2, min: 30, name: '+30 мин' },
       veto: { n: 4, worth: 9, name: 'Вето', text: 'Вопрос остаётся без ответа, но считается заданным.' },
       random: { n: 4, worth: 8, name: 'Случайный вопрос', text: 'Вместо вашего вопроса задаётся другой из той же группы.' },
       swap1: { n: 4, worth: 6, name: 'Сбросить 1, взять 2', text: 'Прячущийся обновляет руку.' },
@@ -3004,7 +3022,7 @@
       uturn: { n: 3, real: 2, worth: 8, curse: true, name: 'Разворот', cost: 'вы едете прочь от него', text: 'Вас высаживают на ближайшей остановке. Значит, вы удалялись от прячущегося.' },
       agent: { n: 3, real: 2, worth: 8, curse: true, name: 'Горе-турагент', cost: 'место дальше от него, чем вы', text: 'До следующего вопроса сходите в указанное место и пробудьте там 5 минут.' },
       hangman: { n: 3, real: 2, worth: 8, curse: true, name: 'Виселица', cost: 'сбросить 2 карты', text: 'Отгадайте слово из 5 букв. До этого нельзя задавать вопросы и садиться в транспорт.' },
-      tumble: { n: 3, real: 2, worth: 7, curse: true, name: 'Бесконечный бросок', cost: 'кубик: на 5 и 6 карта сгорает', text: 'До следующего вопроса выбросьте 5 или 6. Каждый бросок 3 минуты.' },
+      tumble: { n: 3, real: 2, worth: 7, curse: true, name: 'Бесконечный бросок', cost: 'кубик: на 5 и 6 карта сгорает', text: 'До следующего вопроса выбросьте 5 или 6. Каждый бросок 5 минут.' },
       memory: { n: 2, real: 2, worth: 8, curse: true, name: 'Дырявая память', cost: 'сбросить бонус времени', text: 'До конца партии одна случайная группа вопросов закрыта. После каждого вопроса группа меняется.' },
       brain: { n: 2, real: 1, worth: 7, curse: true, name: 'Выжатый мозг', cost: 'сбросить всю руку', text: 'Три вопроса запрещены до конца партии. Какие — не говорится: на запрещённый ответа нет, карты прячущийся берёт.' },
       car: { n: 0, real: 2, worth: 8, curse: true, name: 'Роскошная машина', cost: 'показать свою машину', text: 'До следующего вопроса сфотографируйте машину дороже той, что у прячущегося.' },
@@ -3018,6 +3036,15 @@
     };
     const HANGMAN_WORDS = 'ВЕТЕР ГОРОД УЛИЦА КАРТА РЫНОК СКВЕР ПОЕЗД БИЛЕТ ЗАМОК БЕРЕГ ПЕСОК ЛИМОН СОСНА БАШНЯ ТРОПА КОШКА ПТИЦА ВАГОН СУМКА КНИГА ОКЕАН ПИРОГ ШЛЯПА ЯКОРЬ КУБИК СТЕНА ДВЕРЬ ЗЕМЛЯ ТУМАН СВЕЧА ЗЕРНО'.split(' ');
     const HANGMAN_LIVES = 7;
+    // Старт игры на экране — случайная станция из пяти: до укрытия от каждой в среднем 38–41 мин дороги (расчёт декабря 2026)
+    const SCREEN_STARTS = [
+      { name: 'Вокзальная площадь', pos: [41.72254, 44.79777] },
+      { name: 'Дидубе', pos: [41.74945, 44.77999] },
+      { name: 'Руставели', pos: [41.7035, 44.78965] },
+      { name: 'Авлабари', pos: [41.69226, 44.81584] },
+      { name: '300 Арагвинцев', pos: [41.68799, 44.82623] }
+    ];
+    const TUMBLE_MIN = 5; // минут на бросок «Бесконечного броска» (было 3)
     const LETTERS = 'АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ';
 
     const cardsOn = () => (seek.game && seek.game.cards) || null;
@@ -3059,7 +3086,7 @@
       radar: () => radarRadii().map((r) => ({ type, p, r })),
       landmark: () => Object.keys(LANDMARKS).map((lm) => ({ type, p, lm })),
       compass: () => ['ns', 'ew'].map((ax) => ({ type, p, ax })),
-      places: () => Object.keys(PLACE_SETS).map((set) => ({ type, p, set })),
+      places: () => Object.keys(PLACE_SETS).filter((set) => !PLACE_SETS[set].legacy).map((set) => ({ type, p, set })),
       thermo: () => []
     }[type] || (() => [{ type, p }]))();
 
@@ -4032,7 +4059,7 @@
         body += `<button type="button" data-seek="visit" class="${big}">Сходить туда • ${fmtMin(tripMinutes(seek.game.at, curse.place) + 5)}</button>`;
       }
       if (curse.id === 'tumble') {
-        body += `${curse.rolls.length ? `<p class="text-xs text-rose-100 tabular-nums">Выпало: ${curse.rolls.join(', ')}</p>` : ''}<button type="button" data-seek="roll" class="${big}">Бросить кубик • 3 мин</button>`;
+        body += `${curse.rolls.length ? `<p class="text-xs text-rose-100 tabular-nums">Выпало: ${curse.rolls.join(', ')}</p>` : ''}<button type="button" data-seek="roll" class="${big}">Бросить кубик • ${TUMBLE_MIN} мин</button>`;
       }
       if (curse.id === 'hangman') {
         const word = HANGMAN_WORDS[curse.word];
@@ -4057,8 +4084,8 @@
       } else if (action === 'roll' && curse.id === 'tumble' && game.clock >= (curse.next || 0)) {
         const die = rollDie();
         curse.rolls.push(die);
-        if (game.real) curse.next = game.clock + 3;
-        else game.clock += 3;
+        if (game.real) curse.next = game.clock + TUMBLE_MIN;
+        else game.clock += TUMBLE_MIN;
         if (die >= 5) endCurse(`Выпало ${die}, проклятие снято. Бросков: ${curse.rolls.length}.`);
         showToast(die >= 5 ? `Выпало ${die}! Можно спрашивать` : `Выпало ${die}, нужно 5 или 6`);
       } else if (action === 'letter' && curse.id === 'hangman' && !curse.tried.includes(value)) {
@@ -4278,6 +4305,9 @@
       renderReveal();
       updateWatch();
       drawMe();
+      // Метка «Старт» стоит на Вокзальной; если партия началась с другой станции, прячем её, чтобы не путала
+      const otherStart = Boolean(seek.game && seek.game.start && seek.game.start !== SCREEN_STARTS[0].name);
+      if (otherStart === map.hasLayer(startMarker)) otherStart ? map.removeLayer(startMarker) : startMarker.addTo(map);
     }
 
     function drawStop(stop, highlight) {
@@ -4478,6 +4508,7 @@
         card.innerHTML = `
           <p class="flex items-baseline justify-between gap-2"><span class="text-sm font-bold text-[#e6edf3]">${game.practice ? 'Пробная прогулка' : game.daily ? `Задание дня ${game.daily.slice(8)}.${game.daily.slice(5, 7)}` : 'Остановка загадана'}</span><b class="text-base text-amber-300 tabular-nums">${fmtMin(game.clock)}</b></p>
           <p class="text-xs text-[#c9d1d9] tabular-nums">${score}</p>
+          ${game.start ? `<p class="text-xs text-[#c9d1d9]">Старт: метро «${escapeHtml(game.start)}»</p>` : ''}
           ${game.cards ? `<p class="text-xs text-sky-200 tabular-nums">Карт у прячущегося: ${game.cards.hand.length} из ${game.cards.limit}</p>` : ''}
           ${last ? `<p class="text-xs text-[#c9d1d9]">${escapeHtml(QUESTION_TYPES[last.type].title(last))}: <b class="${answerColor(last)}">${escapeHtml(answerText(last))}</b></p>` : ''}
           ${game.took ? `<p class="text-xs text-rose-200">За последний ответ он взял ${cardCount(game.took)}</p>` : ''}
@@ -4521,7 +4552,7 @@
         thermo: () => choice('d', thermoDists().map((d) => [d, fmtKm(d)]), isZone() ? 'grid-cols-5' : 'grid-cols-4'),
         landmark: () => choice('lm', Object.entries(LANDMARKS).map(([k, l]) => [k, l.name]), 'grid-cols-2'),
         compass: () => choice('ax', [['ns', 'Север – юг'], ['ew', 'Запад – восток']], 'grid-cols-2'),
-        places: () => choice('set', Object.entries(PLACE_SETS).map(([k, s]) => [k, s.name]), 'grid-cols-2')
+        places: () => choice('set', Object.entries(PLACE_SETS).filter(([, s]) => !s.legacy).map(([k, s]) => [k, s.name]), 'grid-cols-2')
       }[draft.type];
       const options = choices ? choices() : '';
       const blocked = blockReason();
@@ -4765,12 +4796,14 @@
           const salt = Math.random().toString(36).slice(2);
           const zone = action === 'startzonescreen';
           const stop = Math.floor(Math.random() * HIDE_STOPS.length);
+          const start = pickOne(SCREEN_STARTS);
           seek = {
             ...newSeek(),
-            game: { key: zone ? zoneKey(salt, stop) : btoa(`${salt}:${stop}`), zone, access: zone, at: [startPoint.lat, startPoint.lng], clock: 0, searches: [], status: 'play', cards: newCards(), curse: null, log: [], reveal: [] }
+            pin: start.pos,
+            game: { key: zone ? zoneKey(salt, stop) : btoa(`${salt}:${stop}`), zone, access: zone, at: start.pos, start: start.name, clock: 0, searches: [], status: 'play', cards: newCards(), curse: null, log: [], reveal: [] }
           };
           fitToPolygon();
-          showToast(zone ? 'Он спрятался в 400 м от одной из остановок. Задавайте вопрос' : 'Остановка загадана. Задавайте вопрос');
+          showToast(`Старт: метро «${start.name}». ${zone ? 'Он спрятался в 400 м от одной из остановок' : 'Остановка загадана'}. Задавайте вопрос`);
         }
       } else if (action === 'dailyreal' || action === 'dailyscreen') {
         if (confirmTwice(action, seek.questions.length > 0 && !seek.game)) startDaily(action === 'dailyreal');

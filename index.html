@@ -602,6 +602,8 @@
   ></div>
 
   <script>
+    // Режим симуляции (tools/sim.js): те же правила, но без отрисовки, сохранений, истории и сообщений
+    let SIM = false;
     // =========================================================================
     // 1. Исходные данные (46 вершин полигона и 3 транспортных пресета)
     // =========================================================================
@@ -1635,6 +1637,7 @@
     // =========================================================================
     let toastTimer = null;
     function showToast(message) {
+      if (SIM) return;
       const toast = document.getElementById('toast');
       toast.textContent = message;
       toast.classList.remove('opacity-0', 'translate-y-2');
@@ -2626,7 +2629,12 @@
 
     // ----- Кварталы
     const quarterShapes = QUARTERS.map(([, , ring]) => turf.polygon([[...ring, ring[0]].map(([lat, lng]) => [lng, lat])]));
-    const quarterAt = ([lat, lng]) => quarterShapes.findIndex((f) => turf.booleanPointInPolygon([lng, lat], f));
+    // Сначала грубая проверка по прямоугольнику квартала, точная — только внутри него (результат тот же, быстрее)
+    const quarterBoxes = quarterShapes.map((f) => turf.bbox(f));
+    const quarterAt = ([lat, lng]) => quarterShapes.findIndex((f, i) => {
+      const [x0, y0, x1, y1] = quarterBoxes[i];
+      return lng >= x0 && lng <= x1 && lat >= y0 && lat <= y1 && turf.booleanPointInPolygon([lng, lat], f);
+    });
     const quarterNames = (list) => list.map((i) => QUARTERS[i][0]).join(', ');
 
     // ----- Автобусы
@@ -2900,7 +2908,7 @@
     function storageSet(key, value) {
       try { localStorage.setItem(key, value); } catch (err) { /* без памяти браузера игра идёт до перезагрузки */ }
     }
-    const saveSeek = () => storageSet(SEEK_STORE_KEY, JSON.stringify(seek));
+    const saveSeek = () => { if (!SIM) storageSet(SEEK_STORE_KEY, JSON.stringify(seek)); };
 
     function loadSeek() {
       try {
@@ -3679,25 +3687,50 @@
       reachNet = { nodes, lines, metro, gap, near };
       return reachNet;
     }
+    // Поездки внутри каждого маршрута и пешие пересадки считаются один раз (заново — если поменяли REACH).
+    // Те же формулы, что раньше считались на лету: результат не меняется, только быстрее
+    let reachCostMemo = { key: '', value: null };
+    function reachCosts() {
+      const key = JSON.stringify(REACH);
+      if (reachCostMemo.key === key) return reachCostMemo.value;
+      const R = REACH;
+      const { lines, gap, near } = reachNetwork();
+      const busLines = [...lines.values()].map((stops) => {
+        const n = stops.length;
+        const ride = new Float64Array(n * n);
+        for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) ride[a * n + b] = ((gap(stops[b], stops[a]) * R.detour) / 1000 / R.busKmh) * 60;
+        return { stops, ride };
+      });
+      const walks = near.map((list) => list.map(([j, d]) => [j, reachWalk(d)]));
+      reachCostMemo = { key, value: { busLines, walks } };
+      return reachCostMemo.value;
+    }
     // Минуты от точки до каждого узла сети; последние несколько точек помним
     const reachCache = new Map();
     function reachFrom(from, buses = true) {
       const id = `${from[0]},${from[1]},${buses ? 1 : 0}`;
       if (reachCache.has(id)) return reachCache.get(id);
       const R = REACH;
-      const { nodes, lines, metro, gap, near } = reachNetwork();
+      const { nodes, metro } = reachNetwork();
+      const { busLines, walks } = reachCosts();
       let best = nodes.map((p) => reachWalk(planar(from, p)));
       for (let round = 0; round < 3; round++) {
         const next = [...best];
-        if (buses) lines.forEach((stops) => stops.forEach((t) => stops.forEach((s) => {
-          const v = best[s] + R.busWait + ((gap(s, t) * R.detour) / 1000 / R.busKmh) * 60;
-          if (v < next[t]) next[t] = v;
-        })));
+        if (buses) busLines.forEach(({ stops, ride }) => {
+          const n = stops.length;
+          for (let a = 0; a < n; a++) {
+            const t = stops[a];
+            for (let b = 0; b < n; b++) {
+              const v = best[stops[b]] + R.busWait + ride[a * n + b];
+              if (v < next[t]) next[t] = v;
+            }
+          }
+        });
         metro.forEach((line) => line.forEach((t, j) => line.forEach((s, i) => {
           const v = best[s] + R.metroWait + Math.abs(i - j) * R.metroStep;
           if (v < next[t]) next[t] = v;
         })));
-        best = next.map((v, i) => near[i].reduce((m, [j, d]) => Math.min(m, next[j] + reachWalk(d)), v));
+        best = next.map((v, i) => walks[i].reduce((m, [j, w]) => Math.min(m, next[j] + w), v));
       }
       if (reachCache.size >= 6) reachCache.delete(reachCache.keys().next().value);
       reachCache.set(id, best);
@@ -4432,6 +4465,7 @@
     }
 
     function renderSeeker() {
+      if (SIM) return;
       if (appRole !== 'seeker' || !turfPolygon) return;
       if (thermoClamps()) seek.pin = thermoPoint(seek.pin);
       const { stops, emptiedBy } = remainingStops();
@@ -4638,6 +4672,7 @@
       syncClock();
       seek.game.status = status;
       if (seek.game.cards) seek.game.bonus = bonusMinutes(seek.game.cards.hand) + (seek.game.extra || 0);
+      if (SIM) return;
       logFinishedGame();
       saveSeek();
       renderSeeker();

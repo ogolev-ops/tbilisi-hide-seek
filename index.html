@@ -2961,9 +2961,19 @@
       return gameOn() || Boolean(seek.live && !seek.game);
     }
 
+    // Термометр — ровно выбранное расстояние: на экране пин дальше не уходит, в живой игре вопрос задаётся сам
     function thermoReady() {
-      return Boolean(seek.draft.a) && map.distance(seek.draft.a, seek.pin) >= seek.draft.d;
+      return Boolean(seek.draft.a) && map.distance(seek.draft.a, seek.pin) >= seek.draft.d - 2;
     }
+    // Точка на луче от начала термометра к point ровно на выбранном расстоянии (если point дальше)
+    function thermoPoint(point) {
+      const { a, d } = seek.draft;
+      const dist = map.distance(a, point);
+      if (dist <= d) return point;
+      const k = d / dist;
+      return [Number((a[0] + (point[0] - a[0]) * k).toFixed(5)), Number((a[1] + (point[1] - a[1]) * k).toFixed(5))];
+    }
+    const thermoClamps = () => seek.draft.type === 'thermo' && Boolean(seek.draft.a) && !(gameOn() && isReal());
 
     // Номер ответа, если он одинаков для всех оставшихся остановок, иначе null
     function knownAnswer(question) {
@@ -3051,16 +3061,16 @@
       hangman: { n: 3, real: 2, worth: 8, curse: true, name: 'Виселица', cost: 'сбросить 2 карты', text: 'Отгадайте слово из 5 букв. До этого нельзя задавать вопросы и садиться в транспорт.' },
       tumble: { n: 3, real: 2, worth: 7, curse: true, name: 'Бесконечный бросок', cost: 'кубик: на 5 и 6 карта сгорает', text: 'До следующего вопроса выбросьте 5 или 6. Каждый бросок 5 минут.' },
       memory: { n: 2, real: 2, worth: 8, curse: true, name: 'Дырявая память', cost: 'сбросить бонус времени', text: 'До конца партии одна случайная группа вопросов закрыта. После каждого вопроса группа меняется.' },
-      brain: { n: 2, real: 1, worth: 7, curse: true, name: 'Выжатый мозг', cost: 'сбросить всю руку', text: 'Три вопроса запрещены до конца партии. Какие — не говорится: на запрещённый ответа нет, карты прячущийся берёт.' },
+      brain: { n: 1, real: 1, worth: 7, curse: true, name: 'Выжатый мозг', cost: 'сбросить всю руку', text: 'Три вопроса запрещены до конца партии. Какие — не говорится: на запрещённый ответа нет, карты прячущийся берёт.' },
       car: { n: 0, real: 2, worth: 8, curse: true, name: 'Роскошная машина', cost: 'показать свою машину', text: 'До следующего вопроса сфотографируйте машину дороже той, что у прячущегося.' },
       bird: { n: 0, real: 1, worth: 7, curse: true, name: 'Птичий оператор', cost: 'снять птицу', text: 'До следующего вопроса снимите птицу без перерыва столько же секунд, сколько прячущийся.' },
       cairn: { n: 0, real: 1, worth: 7, curse: true, name: 'Каменная башня', cost: 'сложить башню', text: 'До следующего вопроса сложите башню из стольких же камней.' },
       lemon: { n: 0, real: 1, worth: 8, curse: true, name: 'Лимонный оберег', cost: 'сбросить усиление', text: 'До следующего вопроса найдите лимон и прикрепите к одежде. Отвалится до конца партии: +45 мин прячущемуся.' },
       egg: { n: 0, real: 1, worth: 8, curse: true, name: 'Яйцо-напарник', cost: 'сбросить 2 карты', text: 'До следующего вопроса раздобудьте яйцо и берегите его. Треснет до конца партии: +45 мин прячущемуся.' },
       right: { n: 0, real: 0, worth: 7, curse: true, name: 'Только направо', cost: 'сбросить карту', text: '40 минут пешком на перекрёстках можно поворачивать только направо.' },
-      urban: { n: 0, real: 1, worth: 8, curse: true, name: 'Городской исследователь', cost: 'сбросить 2 карты', text: 'До конца партии нельзя спрашивать в транспорте и на станциях метро.' },
-      metro: { n: 3, real: 2, worth: 8, curse: true, name: 'Только метро', cost: 'сбросить карту', text: '45 минут из транспорта можно только метро. Автобусы, маршрутки и канатка нельзя, пешком можно. Едете в автобусе — выйдите на следующей остановке.' },
-      chalice: { n: 2, real: 1, worth: 4, curse: true, name: 'Переполненная чаша', cost: 'сбросить карту', text: 'Следующие три вопроса прячущийся выбирает из большего числа карт.' }
+      urban: { n: 1, real: 1, worth: 8, curse: true, name: 'Городской исследователь', cost: 'сбросить 2 карты', text: 'До конца партии нельзя спрашивать в транспорте и на станциях метро.' },
+      metro: { n: 2, real: 2, worth: 8, curse: true, name: 'Только метро', cost: 'сбросить карту', text: '45 минут из транспорта можно только метро. Автобусы, маршрутки и канатка нельзя, пешком можно. Едете в автобусе — выйдите на следующей остановке.' },
+      chalice: { n: 1, real: 1, worth: 4, curse: true, name: 'Переполненная чаша', cost: 'сбросить карту', text: 'Следующие три вопроса прячущийся выбирает из большего числа карт.' }
     };
     const HANGMAN_WORDS = 'ВЕТЕР ГОРОД УЛИЦА КАРТА РЫНОК СКВЕР ПОЕЗД БИЛЕТ ЗАМОК БЕРЕГ ПЕСОК ЛИМОН СОСНА БАШНЯ ТРОПА КОШКА ПТИЦА ВАГОН СУМКА КНИГА ОКЕАН ПИРОГ ШЛЯПА ЯКОРЬ КУБИК СТЕНА ДВЕРЬ ЗЕМЛЯ ТУМАН СВЕЧА ЗЕРНО'.split(' ');
     const HANGMAN_LIVES = 7;
@@ -3222,10 +3232,57 @@
       drawMe();
       if (!gameOn() || !isReal()) return;
       checkUTurn();
+      if (checkSpotGps(pos.coords.speed)) return;
+      autoThermo();
       if (seek.follow !== false && !pointerDown && Date.now() - lastFollow > 4000 && map.distance(me.pos, seek.pin) > 15) {
         lastFollow = Date.now();
         setPin(me.pos);
       } else if (waited) renderSeeker();
+    }
+    // Живая игра против карты, прятки в зоне: прячущегося можно заметить, проходя мимо, как на экране для пешего пути.
+    // Вошли в 40 м от укрытия — 15%, в 20 м — ещё 40%. Снова бросается, только если отойти дальше 80 м. В транспорте не видно
+    function checkSpotGps(speed) {
+      const { game } = seek;
+      if (!isZone() || game.pausedAt || !me || me.acc > 25 || (speed && speed > 4)) return false;
+      const dist = secretDistance(me.pos);
+      if (dist > 80) {
+        game.spotRing = 0;
+        return false;
+      }
+      const ring = dist <= 20 ? 2 : dist <= 40 ? 1 : 0;
+      let seen = false;
+      while ((game.spotRing || 0) < ring) {
+        game.spotRing = (game.spotRing || 0) + 1;
+        if (Math.random() < (game.spotRing === 1 ? 0.15 : 0.4)) seen = true;
+      }
+      saveSeek();
+      if (!seen) return false;
+      syncClock();
+      game.spotted = true;
+      game.spotAt = { gps: Math.round(dist), acc: Math.round(me.acc) };
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+      finishGame('found');
+      showToast('Заметили его! Он рядом с вами');
+      return true;
+    }
+    // Живая игра: термометр задаётся сам, когда по GPS отъехали от начала на выбранное расстояние
+    function autoThermo() {
+      const { draft, game } = seek;
+      if (draft.type !== 'thermo' || !draft.a || game.pending || game.pausedAt || me.acc > Math.max(15, draft.d / 2)) return;
+      if (map.distance(draft.a, me.pos) < draft.d) return;
+      const keep = seek.pin;
+      seek.pin = thermoPoint(me.pos);
+      if (!draftReady()) {
+        seek.pin = keep;
+        return;
+      }
+      const d = draft.d;
+      if (askReal()) {
+        showToast(`Термометр: отъехали на ${fmtKm(d)}, вопрос отправлен. Ответ придёт в течение 5 минут`);
+        if (navigator.vibrate) navigator.vibrate(200);
+      }
+      saveSeek();
+      renderSeeker();
     }
     // «Разворот» срабатывает, когда вы быстро едете прочь от прячущегося
     function checkUTurn() {
@@ -3374,7 +3431,7 @@
     function recordData() {
       const { key, ...game } = seek.game;
       if (game.cards) game.cards = { ...game.cards, deck: game.cards.deck.length };
-      return { stop: secretIndex(), name: secretStop()[3], ...(isZone() ? { spot: [secretStop()[1], secretStop()[2]] } : {}), travel: { model: TRAVEL_MODEL, ...REACH }, finishedAt: new Date().toISOString(), game, questions: seek.questions };
+      return { kind: seek.game.real ? 'real' : 'screen', stop: secretIndex(), name: secretStop()[3], ...(isZone() ? { spot: [secretStop()[1], secretStop()[2]] } : {}), travel: { model: TRAVEL_MODEL, ...REACH }, finishedAt: new Date().toISOString(), game, questions: seek.questions };
     }
     // Законченные партии копятся в браузере (последние 20), чтобы прислать разом
     const HISTORY_KEY = 'hs_finished_games';
@@ -4367,6 +4424,7 @@
 
     function renderSeeker() {
       if (appRole !== 'seeker' || !turfPolygon) return;
+      if (thermoClamps()) seek.pin = thermoPoint(seek.pin);
       const { stops, emptiedBy } = remainingStops();
       const alive = aliveQuarters(stops);
       drawSeekerMap(computeArea(alive), stops, alive);
@@ -4450,6 +4508,10 @@
         });
       }
       pinMarker.setLatLng(seek.pin);
+      // Круг осмотра «Он здесь?» вокруг пина — видно заранее, что проверка захватит
+      if (gameOn() && isZone()) {
+        L.circle(seek.pin, { radius: searchRadius(), interactive: false, color: '#ff8a65', weight: 1.5, dashArray: '3, 4', fillColor: '#ff8a65', fillOpacity: 0.1 }).addTo(seekLayer);
+      }
       if (seek.game) {
         seek.game.searches.forEach((p) => {
           L.circle(p, { radius: searchRadius(), interactive: false, color: '#8b949e', weight: 1.5, dashArray: '3, 5', fillColor: '#05070a', fillOpacity: 0.5 }).addTo(seekLayer);
@@ -4489,6 +4551,17 @@
         });
       }
       if (question.type === 'thermo' && question.a) {
+        // Предпросмотр: круг на нужном расстоянии и раздел «теплее/холоднее», если ехать в сторону пина
+        L.circle(question.a, { radius: question.d, interactive: false, color: '#fbbf24', weight: 1.5, dashArray: '4, 6', fill: false }).addTo(seekLayer);
+        const dist = map.distance(question.a, question.b);
+        if (!ready && dist > 5 && area) {
+          const k = question.d / dist;
+          const ahead = [question.a[0] + (question.b[0] - question.a[0]) * k, question.a[1] + (question.b[1] - question.a[1]) * k];
+          const cell = type.region({ ...question, b: ahead });
+          const preview = cell && turf.intersect(cell, area);
+          if (preview) L.geoJSON(preview, { interactive: false, style: { color: '#fbbf24', weight: 1.5, dashArray: '2, 8', fillColor: '#fbbf24', fillOpacity: 0.08 } }).addTo(seekLayer);
+          L.polyline([question.b, ahead], { interactive: false, color: '#fbbf24', weight: 1.5, dashArray: '2, 6' }).addTo(seekLayer);
+        }
         L.polyline([question.a, question.b], { interactive: false, color: '#fbbf24', weight: 2 }).addTo(seekLayer);
         L.marker(question.a, {
           interactive: false, zIndexOffset: 1200,
@@ -4675,11 +4748,14 @@
       let thermo = '';
       if (draft.type === 'thermo') {
         const dist = draft.a ? map.distance(draft.a, seek.pin) : 0;
+        const live = gameOn() && isReal();
         const hint = !draft.a
-          ? 'Запомните, откуда выезжаете, потом передвиньте пин туда, куда приехали.'
-          : dist < draft.d
-            ? `Начало запомнено. Передвиньте пин хотя бы на ${fmtKm(draft.d)}, сейчас ${fmtKm(dist)}.`
-            : `От начала до пина ${fmtKm(dist)}.`;
+          ? (live ? `Запомните начало. Когда отъедете от него на ${fmtKm(draft.d)}, вопрос задастся сам.` : 'Запомните, откуда выезжаете, потом передвиньте пин туда, куда приехали.')
+          : live
+            ? `Начало запомнено. Вопрос задастся сам, когда отъедете на ${fmtKm(draft.d)}, сейчас ${fmtKm(dist)}.`
+            : dist < draft.d - 2
+              ? `Начало запомнено. Передвиньте пин на ${fmtKm(draft.d)}, сейчас ${fmtKm(dist)}. Дальше пин не уйдёт.`
+              : `От начала до пина ровно ${fmtKm(draft.d)}.`;
         thermo = `<div class="space-y-1.5"><p class="text-xs leading-snug text-[#e6edf3]">${hint}</p>
           <button type="button" data-seek="mark" class="w-full ${draft.a ? SEEK_OFF : SEEK_ON}">${draft.a ? 'Перенести начало к пину' : 'Запомнить начало здесь'}</button></div>`;
       }
@@ -4744,6 +4820,7 @@
 
     function setPin(point) {
       seek.pin = [Number(point[0].toFixed(5)), Number(point[1].toFixed(5))];
+      if (thermoClamps()) seek.pin = thermoPoint(seek.pin);
       saveSeek();
       renderSeeker();
     }
@@ -4844,7 +4921,7 @@
         }
         seek.draft.a = seek.pin;
         hidePanel();
-        showToast(isReal() ? 'Начало запомнено. Проедьте хотя бы 1 км и спрашивайте' : 'Начало запомнено, двигайте пин');
+        showToast(isReal() ? `Начало запомнено. Термометр задастся сам, когда отъедете на ${fmtKm(seek.draft.d)}` : `Начало запомнено, двигайте пин: термометр ровно ${fmtKm(seek.draft.d)}`);
       } else if (action === 'locate') {
         seek.follow = true;
         locateMe();

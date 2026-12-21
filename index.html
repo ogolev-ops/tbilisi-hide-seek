@@ -1867,15 +1867,19 @@
       return left;
     }
 
-    // Каждый вопрос (радар 2 км, термометр 1 км, ориентир «Аэропорт»…) задают один раз; вето тоже считается
+    // Вопрос (радар 2 км, термометр 1 км, ориентир «Аэропорт»…) можно задать снова, но прячущийся тянет карты
+    // вдвое больше: второй раз ×2, третий ×4 (как в шоу). Вето тоже считается заданным вопросом
     const askedBefore = (q) => seek.questions.some((x) => sameQuestion(x, q));
-    const typeUsedUp = (type) => (type === 'thermo' ? thermoDists().map((d) => ({ type, d })) : variantsOf(type, seek.pin)).every(askedBefore);
+    const repeatMult = (q) => 2 ** repeatsOf(q);
+    const typeMult = (type) => Math.min(...(type === 'thermo' ? thermoDists().map((d) => ({ type, d })) : variantsOf(type, seek.pin)).map(repeatMult));
+    // Значок повтора в углу кнопки: без подписи, только множитель карт
+    const multChip = (m) => (m > 1 ? `<span class="absolute -top-1.5 -right-1.5 min-w-[1.4rem] px-1 py-px rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-tight shadow-md shadow-black/40 ring-2 ring-[#161b22]">×${m}</span>` : '');
+    const multCls = (m) => (m > 1 ? ' relative !border-rose-400/70' : ' relative');
     function blockReason(planning = false) {
       const question = currentQuestion();
       const type = QUESTION_TYPES[question.type];
       const closed = cardBlock(question, planning);
       if (closed) return closed;
-      if (askedBefore(question)) return 'Этот вопрос уже задан. Каждый вопрос задают один раз за партию.';
       if (type.once && seek.questions.some((q) => q.type === question.type && q.v !== null)) return 'Этот вопрос задают один раз за партию: второй ответ ничего не добавит.';
       const reason = type.block ? type.block(question) : '';
       if (reason || !seek.questions.length || (question.type === 'thermo' && !thermoReady())) return reason;
@@ -1979,11 +1983,11 @@
       const { key } = QUESTION_TYPES[a.type];
       return a.type === b.type && (!key || key(a) === key(b));
     };
-    const repeatsOf = (q) => (QUESTION_TYPES[q.type].key ? seek.questions.filter((x) => sameQuestion(x, q)).length : 0);
-    // Сколько карт тянет и сколько оставляет прячущийся. За повтор вопроса он берёт столько же ещё раз
+    const repeatsOf = (q) => seek.questions.filter((x) => sameQuestion(x, q)).length;
+    // Сколько карт тянет и сколько оставляет прячущийся. За повтор вопроса — вдвое больше раз: 1, 2, 4, 8…
     function drawFor(q) {
       const [draw, keep] = CATEGORIES[categoryOf(q.type)].draw;
-      return { draw: draw + (cardsOn() && cardsOn().chalice > 0 ? 1 : 0), keep, rounds: repeatsOf(q) + 1 };
+      return { draw: draw + (cardsOn() && cardsOn().chalice > 0 ? 1 : 0), keep, rounds: repeatMult(q) };
     }
     const cardCount = (n) => `${n} ${n === 1 ? 'карту' : n < 5 ? 'карты' : 'карт'}`;
     // Вопрос коротко, без привязки к месту: для запретов и вето
@@ -3601,12 +3605,12 @@
       const { draft } = seek;
       const type = QUESTION_TYPES[draft.type];
       document.getElementById('seekTypes').innerHTML = Object.entries(QUESTION_TYPES).map(([key, t]) =>
-        `<button type="button" data-seek="type" data-value="${key}" aria-pressed="${key === draft.type}" class="${key === draft.type ? SEEK_ON : SEEK_OFF}${gameOn() && cardsOn() && cardsOn().memory && cardsOn().off === categoryOf(key) ? ' opacity-40 line-through' : ''}${typeUsedUp(key) ? ' opacity-40 line-through' : ''}">${t.label}${cardsOn() && CATEGORIES[categoryOf(key)].draw[1] > 1 ? ' • 2 карты' : ''}</button>`).join('')
+        `<button type="button" data-seek="type" data-value="${key}" aria-pressed="${key === draft.type}" class="${key === draft.type ? SEEK_ON : SEEK_OFF}${gameOn() && cardsOn() && cardsOn().memory && cardsOn().off === categoryOf(key) ? ' opacity-40 line-through' : ''}${multCls(typeMult(key))}">${t.label}${cardsOn() && CATEGORIES[categoryOf(key)].draw[1] > 1 ? ' • 2 карты' : ''}${multChip(typeMult(key))}</button>`).join('')
         + (isZone() ? '<button type="button" disabled class="' + SEEK_OFF + ' opacity-40 cursor-not-allowed">Фото • скоро</button>' : '');
 
-      const usedOption = (field, value) => askedBefore({ ...currentQuestion(), [field]: value });
+      const optionMult = (field, value) => repeatMult({ ...currentQuestion(), [field]: value });
       const choice = (field, items, cols) => `<div class="grid ${cols} gap-1.5">${items.map(([value, label]) =>
-        `<button type="button" data-seek="${field}" data-value="${value}" aria-pressed="${String(value) === String(draft[field])}" class="${String(value) === String(draft[field]) ? SEEK_ON : SEEK_OFF}${usedOption(field, value) ? ' opacity-40 line-through' : ''}">${label}</button>`).join('')}</div>`;
+        `<button type="button" data-seek="${field}" data-value="${value}" aria-pressed="${String(value) === String(draft[field])}" class="${String(value) === String(draft[field]) ? SEEK_ON : SEEK_OFF}${multCls(optionMult(field, value))}">${label}${multChip(optionMult(field, value))}</button>`).join('')}</div>`;
       const choices = {
         radar: () => choice('r', radarRadii().map((r) => [r, fmtKm(r)]), isZone() ? 'grid-cols-4' : 'grid-cols-3'),
         thermo: () => choice('d', thermoDists().map((d) => [d, fmtKm(d)]), isZone() ? 'grid-cols-5' : 'grid-cols-4'),
@@ -3664,10 +3668,10 @@
         const ready = draftReady();
         const doors = curseIs('door') && byTransit(seek.game.at, seek.pin) ? 'от ' : '';
         const deal = ready && cardsOn() ? drawFor(question) : null;
-        const dealText = deal ? `Прячущийся возьмёт ${cardCount(deal.keep * deal.rounds)} (лучшие из ${deal.draw * deal.rounds})${deal.rounds > 1 ? ', это повтор' : ''}` : '';
+        const dealText = deal ? `Прячущийся возьмёт ${cardCount(deal.keep * deal.rounds)} (лучшие из ${deal.draw * deal.rounds})` : '';
         const askLabel = seek.game.real ? 'Спросить отсюда' : `Спросить • ${doors}${fmtMin(road + ANSWER_MIN)}`;
         const askBtn = !ready ? '' : `
-          <button type="button" data-seek="ask" class="w-full py-2.5 px-2 rounded-lg text-sm font-bold bg-amber-400 hover:bg-amber-300 text-[#0d1117] transition">${askLabel}</button>
+          <button type="button" data-seek="ask" class="relative w-full py-2.5 px-2 rounded-lg text-sm font-bold ${deal && deal.rounds > 1 ? 'bg-rose-500 hover:bg-rose-400 text-white' : 'bg-amber-400 hover:bg-amber-300 text-[#0d1117]'} transition">${askLabel}${multChip(deal ? deal.rounds : 1)}</button>
           <p class="text-[11px] leading-snug text-[#c9d1d9] tabular-nums">${road && !seek.game.real ? `Дорога ${doors}${road} мин + ответ ${ANSWER_MIN} мин. ` : ''}${dealText}</p>`;
         const away = seek.game.real ? placeBlock() : '';
         const nextSearch = Math.max(0, (seek.game.nextSearch || 0) - seek.game.clock);
@@ -3965,7 +3969,7 @@
     // =========================================================================
     // Двойник — по профилю игрока из записей; умный — с нуля, максимум сведений на минуту; простой — без профиля
     const SIM_STAGE = (km2) => (km2 > 10 ? 'far' : km2 > 1 ? 'mid' : 'end');
-    let SIM_CARD_COST = 8; // во что ищущим обходится одна карта, оставленная прячущимся: бонус или проклятие, мин
+    let SIM_CARD_COST = 15; // во что ищущим обходится одна карта, оставленная прячущимся: бонус или проклятие, мин
     const simAny = (list) => list[Math.floor(Math.random() * list.length)];
     const simPick = (shares) => {
       let x = Math.random();
@@ -4077,7 +4081,7 @@
         const road = map.distance(game.at, spot) < 1 ? 0 : tripMinutes(game.at, spot);
         types.flatMap((t) => variantsOf(t, spot)).forEach((q) => {
           const { block, once } = QUESTION_TYPES[q.type];
-          if (askedBefore(q) || (once && seek.questions.some((x) => x.type === q.type)) || (q.type === 'quarter' && quarterAt(spot) < 0) || (q.type !== 'places' && block && block(q))) return;
+          if ((once && seek.questions.some((x) => x.type === q.type)) || (q.type === 'quarter' && quarterAt(spot) < 0) || (q.type !== 'places' && block && block(q))) return;
           const { bits } = simSplit(q, infos);
           if (bits < 0.05) return;
           moves.push({ kind: 'ask', q, spot, score: bits / (road + ANSWER_MIN + cardCost(q)) });
@@ -4086,7 +4090,6 @@
       // Термометр от текущего места в 8 сторон
       if (!curseIs('troll')) {
         thermoDists().forEach((d) => {
-          if (askedBefore({ type: 'thermo', d })) return;
           for (let k = 0; k < 8; k++) {
             const ang = (k * Math.PI) / 4;
             const b = [game.at[0] + (d * Math.cos(ang)) / 111320, game.at[1] + (d * Math.sin(ang)) / (111320 * Math.cos((game.at[0] * Math.PI) / 180))];

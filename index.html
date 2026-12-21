@@ -218,13 +218,14 @@
     .u-chiprow { position: absolute; z-index: 1001; top: calc(max(12px, env(safe-area-inset-top)) + 52px); left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
     .u-cursechip { pointer-events: auto; height: 34px; border-radius: 10px; border: 0; background: rgba(91,33,182,0.95); display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 12px; font-weight: 600; color: #ede9fe; cursor: pointer; }
     .u-alert { pointer-events: auto; border-radius: 10px; background: rgba(127,29,29,0.92); border: 1px solid rgba(248,113,113,0.5); color: #fecaca; font-size: 12px; line-height: 1.35; padding: 8px 10px; max-width: 420px; }
-    .u-status { position: absolute; z-index: 1001; left: 12px; bottom: calc(124px + env(safe-area-inset-bottom)); max-width: calc(100% - 110px); border-radius: 12px; padding: 8px 12px; font-size: 12px; display: flex; align-items: center; gap: 8px; color: var(--u-muted); }
+    .u-status { position: absolute; z-index: 1001; left: 12px; bottom: calc(var(--u-attr, 0px) + 100px + env(safe-area-inset-bottom)); max-width: calc(100% - 110px); border-radius: 12px; padding: 8px 12px; font-size: 12px; display: flex; align-items: center; gap: 8px; color: var(--u-muted); }
     .u-status b { color: var(--u-txt); }
-    .u-askfab { position: absolute; z-index: 1001; right: 20px; bottom: calc(32px + env(safe-area-inset-bottom)); width: 76px; height: 76px; border-radius: 38px; border: 0; background: var(--u-amber); color: #10151c; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(0,0,0,0.55); cursor: pointer; }
+    .u-askfab { position: absolute; z-index: 1001; right: 20px; bottom: calc(var(--u-attr, 0px) + 16px + env(safe-area-inset-bottom)); width: 76px; height: 76px; border-radius: 38px; border: 0; background: var(--u-amber); color: #10151c; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(0,0,0,0.55); cursor: pointer; }
     .u-askfab.cursed { background: #2e1065; color: var(--u-vio); border: 2px solid var(--u-vio); }
-    .u-searchfab { position: absolute; z-index: 1001; left: 20px; bottom: calc(40px + env(safe-area-inset-bottom)); width: 60px; height: 60px; border-radius: 30px; color: var(--u-txt); display: flex; align-items: center; justify-content: center; cursor: pointer; }
-    .u-foundfab { position: absolute; z-index: 1001; left: 16px; bottom: calc(36px + env(safe-area-inset-bottom)); height: 60px; padding: 0 20px; border-radius: 30px; border: 1px solid rgba(52,211,153,0.55); background: rgba(6,78,59,0.92); color: #a7f3d0; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; cursor: pointer; }
-    .u-follow { position: absolute; z-index: 1001; right: 34px; bottom: calc(124px + env(safe-area-inset-bottom)); width: 48px; height: 48px; }
+    .u-searchfab { position: absolute; z-index: 1001; left: 20px; bottom: calc(var(--u-attr, 0px) + 24px + env(safe-area-inset-bottom)); width: 60px; height: 60px; border-radius: 30px; color: var(--u-txt); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .u-foundfab { position: absolute; z-index: 1001; left: 16px; bottom: calc(var(--u-attr, 0px) + 24px + env(safe-area-inset-bottom)); height: 60px; padding: 0 20px; border-radius: 30px; border: 1px solid rgba(52,211,153,0.55); background: rgba(6,78,59,0.92); color: #a7f3d0; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .u-follow, .u-route { position: absolute; z-index: 1001; right: 34px; bottom: calc(var(--u-attr, 0px) + 106px + env(safe-area-inset-bottom)); width: 48px; height: 48px; text-decoration: none; }
+    .u-route { bottom: calc(var(--u-attr, 0px) + 164px + env(safe-area-inset-bottom)); }
     .u-follow.on { color: #7dd3fc; border-color: rgba(56,189,248,0.5); }
     #uSheet { position: absolute; z-index: 1004; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); max-height: calc(100% - 90px); overflow-y: auto; overscroll-behavior: contain; }
     .u-card { border-radius: 22px; background: var(--u-panel); border: 1px solid var(--u-line); box-shadow: 0 -8px 30px rgba(0,0,0,0.5); padding: 16px; display: flex; flex-direction: column; gap: 12px; color: var(--u-txt); }
@@ -363,7 +364,7 @@
       #layerSwitcher { top: 16px; right: 64px; }
       .u-chiprow { top: 16px; }
     }
-    @media (max-width: 1099px) { .u-desk { display: none !important; } #toast { bottom: calc(96px + env(safe-area-inset-bottom)); } }
+    @media (max-width: 1099px) { .u-desk { display: none !important; } .leaflet-control-attribution { font-size: 9px; line-height: 1.25; padding: 1px 6px !important; } #toast { bottom: calc(96px + env(safe-area-inset-bottom)); } }
   </style>
 </head>
 <body class="bg-[#0d1117] text-[#e6edf3] h-screen w-screen overflow-hidden flex">
@@ -3605,6 +3606,7 @@
     const fmtKm2 = (a) => `${a.toFixed(a < 10 ? 2 : 0).replace('.', ',')} км²`;
     const ICONS = {
       layers: '<path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/>',
+      route: '<path d="M3 11l18-8-8 18-2-8z"/>',
       locate: '<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
       search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
       ask: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5h.01"/>',
@@ -3754,7 +3756,7 @@
         else if (ready) btn = `<button type="button" data-seek="ask" class="u-big ${deal && deal.rounds > 1 ? 'u-roseb' : 'u-amber'}">${seek.game.real ? 'Спросить отсюда' : 'Задать'}${desk ? ' <span style="opacity: .6; font-weight: 600">↵</span>' : ''}${uBadge(deal ? deal.rounds : 1)}</button>`;
         else btn = `<button type="button" class="u-big u-dis" disabled>Задать</button>`;
         const away = seek.game.real ? placeBlock() : '';
-        const real = !seek.game.real ? '' : `${away ? `<p class="u-warn">${escapeHtml(away)}</p>` : ''}${seek.follow === false ? `<div class="u-grid2"><button type="button" data-seek="locate" class="u-btn">Пин ко мне</button><a href="https://www.google.com/maps/dir/?api=1&destination=${seek.pin.join(',')}&travelmode=transit" target="_blank" rel="noopener" class="u-btn">Маршрут</a></div>` : ''}`;
+        const real = !seek.game.real ? '' : `${away ? `<p class="u-warn">${escapeHtml(away)}</p>` : ''}${seek.follow === false && desk ? `<div class="u-grid2"><button type="button" data-seek="locate" class="u-btn">Пин ко мне</button><a href="https://www.google.com/maps/dir/?api=1&destination=${seek.pin.join(',')}&travelmode=transit" target="_blank" rel="noopener" class="u-btn">Маршрут</a></div>` : ''}`;
         action = `${info.length ? `<div class="u-info">${info.map((x) => `<span class="u-ic">${x}</span>`).join('')}</div>` : ''}${btn}${real}`;
       } else if (seek.live && !seek.game && draftReady()) {
         action = `<button type="button" data-seek="copy" class="u-btn">Скопировать вопрос</button>
@@ -4054,7 +4056,8 @@
         const realZone = gameOn() && isReal() && isZone();
         bottom = `${statusChipHtml()}
           ${gameOn() ? (realZone ? `<button type="button" data-ui="search" class="u-foundfab">${uIcon('flag', 20)}Нашёл</button>` : `<button type="button" data-ui="search" class="u-searchfab u-glass" aria-label="Он здесь?">${uIcon('search', 26)}</button>`) : ''}
-          ${gameOn() && isReal() ? `<button type="button" data-seek="locate" class="u-fab u-glass u-follow${seek.follow !== false ? ' on' : ''}" aria-label="Карта за мной">${uIcon('locate', 22)}</button>` : ''}
+          ${gameOn() ? `<button type="button" data-seek="locate" class="u-fab u-glass u-follow${isReal() && seek.follow !== false ? ' on' : ''}" aria-label="${isReal() ? 'Пин за мной' : 'Пин ко мне'}">${uIcon('locate', 22)}</button>` : ''}
+          ${gameOn() && !(isReal() && seek.follow !== false) ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${seek.pin.map((v) => v.toFixed(5)).join(',')}&travelmode=transit" target="_blank" rel="noopener" class="u-fab u-glass u-route" aria-label="Маршрут до пина">${uIcon('route', 21)}</a>` : ''}
           <button type="button" data-ui="pick" class="u-askfab${cursed ? ' cursed' : ''}" aria-label="Задать вопрос">${uIcon('ask', 34)}</button>`;
       }
       if (desk) {
@@ -4988,6 +4991,11 @@
       // Старый режим судьи (якорные точки, зоны, редактор контура) удалён 21.12.2026, лежит в archive/zones-editor.html
       loadSeek();
       setRole('seeker');
+      // Кнопки на телефоне стоят над строкой авторов карты, какой бы высоты она ни была
+      const attrEl = document.querySelector('.leaflet-control-attribution');
+      const setAttr = () => document.getElementById('uMain').style.setProperty('--u-attr', `${attrEl.offsetHeight}px`);
+      if (attrEl && window.ResizeObserver) new ResizeObserver(setAttr).observe(attrEl);
+      else if (attrEl) setAttr();
       setTimeout(() => map.invalidateSize(), 200);
     });
 

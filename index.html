@@ -49,7 +49,6 @@
     }
 
     /* Режимы: судья видит точки, ищущие — только вопросы и остаток карты */
-    body:not([data-role="judge"]) .judge-only { display: none !important; }
     body:not([data-role="seeker"]) .seeker-only { display: none !important; }
     body:not([data-role="sim"]) .sim-only { display: none !important; }
 
@@ -128,34 +127,6 @@
       background: rgba(255, 255, 255, 0.28);
     }
 
-    /* Маркеры якорных точек */
-    .anchor-pin {
-      width: 24px;
-      height: 24px;
-      border-radius: 9999px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 10.5px;
-      font-weight: 700;
-      color: #ffffff;
-      border: 2px solid #ffffff;
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
-      transition: transform 0.12s ease, background-color 0.15s ease;
-      cursor: grab;
-      user-select: none;
-    }
-    .anchor-pin:active {
-      cursor: grabbing;
-      transform: scale(1.15);
-    }
-    .anchor-pin.valid {
-      background-color: #10b981;
-    }
-    .anchor-pin.invalid {
-      background-color: #ef4444;
-    }
-
     /* Пульсирующий маркер фиксированной точки СТАРТ у станции метро */
     .start-pin {
       position: relative;
@@ -186,45 +157,6 @@
       100% {
         box-shadow: 0 0 0 0 rgba(245, 158, 11, 0), 0 6px 18px rgba(0, 0, 0, 0.6);
       }
-    }
-
-    /* Вершины и середины рёбер в режиме редактирования полигона */
-    .vertex-handle {
-      width: 14px;
-      height: 14px;
-      border-radius: 9999px;
-      background: #ff4b2a;
-      border: 2px solid #ffffff;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
-      cursor: grab;
-      transition: transform 0.12s ease;
-    }
-    .vertex-handle:hover {
-      transform: scale(1.25);
-    }
-    .vertex-handle:active {
-      cursor: grabbing;
-    }
-
-    .midpoint-handle {
-      width: 10px;
-      height: 10px;
-      border-radius: 9999px;
-      background: rgba(255, 255, 255, 0.45);
-      border: 1.5px solid #ff4b2a;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
-      cursor: copy;
-      transition: transform 0.12s ease, background-color 0.12s ease;
-    }
-    .midpoint-handle:hover {
-      transform: scale(1.35);
-      background: rgba(255, 75, 42, 0.92);
-      border-color: #ffffff;
-    }
-
-    /* Курсор при добавлении новой якорной точки */
-    .map-add-mode {
-      cursor: crosshair !important;
     }
 
     /* Тёмная подложка: инвертированные улицы Esri (CARTO требует API-ключ) */
@@ -317,45 +249,6 @@
         <button id="roleSeekerBtn" type="button">Ищущие</button>
         <button type="button" disabled title="Этот режим ещё в работе" class="py-2 px-1 rounded-lg text-xs font-semibold text-[#6e7681] cursor-not-allowed">Прячущийся</button>
       </div>
-
-      <div class="judge-only grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#0d1117] border border-white/10">
-        <button
-          id="modeAnchorsBtn"
-          type="button"
-          class="py-1.5 px-2 rounded-lg text-[11.5px] font-semibold transition bg-[#ff4b2a] text-white shadow-md shadow-[#ff4b2a]/25"
-        >
-          Якорные точки
-        </button>
-        <button
-          id="modePolygonBtn"
-          type="button"
-          class="py-1.5 px-2 rounded-lg text-[11.5px] font-semibold transition text-[#8b949e] hover:text-[#e6edf3] hover:bg-white/5"
-        >
-          Редактировать полигон
-        </button>
-      </div>
-
-      <!-- Фиксированная точка СТАРТ -->
-      <div class="judge-only flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30">
-        <div class="min-w-0">
-          <div class="flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-            <span class="text-[11px] font-bold text-amber-300 uppercase tracking-wide">Старт: Вокзальная площадь</span>
-          </div>
-          <div id="startCoordsText" class="text-[10.5px] text-amber-100/80 tabular-nums mt-0.5">—</div>
-        </div>
-        <button
-          id="zoomStartBtn"
-          type="button"
-          class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-[11px] font-semibold border border-amber-400/30 transition shrink-0"
-        >
-          К старту
-        </button>
-      </div>
-
-      <p class="judge-only text-[10px] leading-snug text-[#8b949e]">
-        Старт у метро «Вокзальная площадь» • Единый радиус для всех якорей • Привязка к названному в начале раунда
-      </p>
     </div>
 
     <!-- Вкладка «Симуляции»: вы против ботов -->
@@ -404,156 +297,6 @@
 
       <!-- Кнопки вопроса всегда на виду -->
       <div id="seekAction" class="sticky bottom-0 z-10"></div>
-    </div>
-
-    <!-- Управление в режиме «Якорные точки» -->
-    <div id="anchorControls" class="judge-only p-4 border-b border-white/10 space-y-3 shrink-0">
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-[11px] font-semibold text-[#8b949e] uppercase tracking-wider">Единый радиус</span>
-        <div class="flex items-center gap-1.5">
-          <span id="statusSummary" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-[#e6edf3]">
-            0 / 0 ОК
-          </span>
-          <span id="invalidCountBadge" class="hidden text-[11px] font-semibold px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30">
-            0 вне
-          </span>
-        </div>
-      </div>
-
-      <p class="text-xs font-semibold text-[#e6edf3]">600 м от якоря <span class="font-normal text-[#8b949e]">(зона 1,2 км в поперечнике)</span></p>
-
-      <!-- Перекрытие зон при текущем радиусе и наборе точек -->
-      <p id="overlapStats" class="text-[11px] leading-relaxed text-[#8b949e]"></p>
-
-      <!-- Переключатель трёх версий (пресетов) плотности якорных точек -->
-      <div class="space-y-1.5">
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] font-semibold text-[#8b949e] uppercase tracking-wider">Набор точек (пресет)</span>
-          <span id="presetHintLabel" class="text-[10px] font-medium text-[#6e7681]">Базовый</span>
-        </div>
-        <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0d1117] border border-white/10">
-          <button
-            id="preset32Btn"
-            type="button"
-            class="py-1.5 rounded-lg text-[11px] font-semibold transition bg-[#ff4b2a] text-white shadow-md shadow-[#ff4b2a]/25"
-          >
-            31 хаб
-          </button>
-          <button
-            id="preset60Btn"
-            type="button"
-            class="py-1.5 rounded-lg text-[11px] font-semibold transition text-[#8b949e] hover:text-[#e6edf3] hover:bg-white/5"
-          >
-            59 хабов
-          </button>
-          <button
-            id="preset90Btn"
-            type="button"
-            class="py-1.5 rounded-lg text-[11px] font-semibold transition text-[#8b949e] hover:text-[#e6edf3] hover:bg-white/5"
-          >
-            89 хабов
-          </button>
-        </div>
-        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#0d1117] border border-white/10">
-          <button id="presetBalanceBtn" type="button" title="Добавленные зоны перекрываются с соседними примерно до 20%, без больших дырок">Баланс ~20%</button>
-          <button id="presetStrictBtn" type="button" title="У каждой зоны не больше одного соседа">Строгий: 1 сосед</button>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-2 gap-2">
-        <button
-          id="addModeBtn"
-          type="button"
-          class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold border border-white/10 bg-[#0d1117] text-[#e6edf3] hover:bg-white/10 transition active:scale-[0.98]"
-        >
-          <span>+ Добавить точку</span>
-        </button>
-        <button
-          id="fitBoundsBtn"
-          type="button"
-          class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold border border-white/10 bg-[#0d1117] text-[#e6edf3] hover:bg-white/10 transition active:scale-[0.98]"
-        >
-          <span>Весь контур</span>
-        </button>
-      </div>
-
-      <button
-        id="removeInvalidBtn"
-        type="button"
-        class="w-full py-2 px-3 rounded-xl text-xs font-semibold border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 transition"
-      >
-        Удалить выходящие за край
-      </button>
-
-      <p id="addHint" class="hidden text-[10.5px] leading-snug text-amber-300/90 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
-        Кликните на карту, чтобы поставить новую якорную точку. Повторный клик по кнопке выключит режим.
-      </p>
-    </div>
-
-    <!-- Управление в режиме «Редактировать полигон» -->
-    <div id="polygonControls" class="judge-only hidden p-4 border-b border-white/10 space-y-3 shrink-0">
-      <ul class="text-[10.5px] leading-relaxed text-[#8b949e] space-y-1 list-disc pl-4">
-        <li>Тяните красные вершины для сдвига границы.</li>
-        <li>Нажмите или тяните полупрозрачные точки в центре рёбер, чтобы вставить новую вершину.</li>
-        <li>Правый клик или Shift+клик по вершине — удалить (мин. 3).</li>
-      </ul>
-
-      <div class="grid grid-cols-2 gap-2">
-        <button
-          id="undoPolyBtn"
-          type="button"
-          class="py-2 px-3 rounded-xl text-xs font-semibold border border-white/10 bg-[#0d1117] text-[#e6edf3] hover:bg-white/10 transition disabled:opacity-40 disabled:cursor-not-allowed"
-          disabled
-        >
-          Отменить
-        </button>
-        <button
-          id="resetPolyBtn"
-          type="button"
-          class="py-2 px-3 rounded-xl text-xs font-semibold border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 transition"
-        >
-          Сбросить (78)
-        </button>
-      </div>
-    </div>
-
-    <!-- Список якорных точек со скроллом -->
-    <div class="judge-only flex-1 min-h-0 flex flex-col">
-      <div class="px-4 pt-3 pb-2 flex items-center justify-between shrink-0">
-        <span class="text-xs font-medium text-[#8b949e]">Якорные точки (перетаскиваемые)</span>
-        <span id="anchorCount" class="text-[11px] font-semibold text-[#e6edf3] bg-white/10 px-1.5 py-0.5 rounded-md">0</span>
-      </div>
-
-      <div id="anchorList" class="flex-1 overflow-y-auto custom-scroll px-3 pb-3 space-y-1.5">
-        <!-- Заполняется через JavaScript -->
-      </div>
-    </div>
-
-    <!-- Нижняя панель с кнопками копирования -->
-    <div class="judge-only p-3 border-t border-white/10 bg-[#0d1117]/70 space-y-1.5 shrink-0">
-      <div class="grid grid-cols-2 gap-1.5">
-        <button
-          id="copyAnchorsBtn"
-          type="button"
-          class="py-2 px-2.5 rounded-xl text-[11px] font-semibold border border-white/10 bg-[#161b22] hover:bg-white/10 text-[#e6edf3] transition active:scale-[0.98]"
-        >
-          Копировать якоря
-        </button>
-        <button
-          id="copyPolyBtn"
-          type="button"
-          class="py-2 px-2.5 rounded-xl text-[11px] font-semibold border border-white/10 bg-[#161b22] hover:bg-white/10 text-[#e6edf3] transition active:scale-[0.98]"
-        >
-          Копировать полигон
-        </button>
-      </div>
-      <button
-        id="copyAllBtn"
-        type="button"
-        class="w-full py-2 px-3 rounded-xl text-[11px] font-semibold bg-[#ff4b2a] hover:bg-[#e84020] text-white transition active:scale-[0.98]"
-      >
-        Копировать всё (полигон + старт + якоря)
-      </button>
     </div>
   </aside>
 
@@ -609,7 +352,7 @@
     // Режим симуляции (tools/sim.js): те же правила, но без отрисовки, сохранений, истории и сообщений
     let SIM = false;
     // =========================================================================
-    // 1. Исходные данные (46 вершин полигона и 3 транспортных пресета)
+    // 1. Исходные данные: граница игры, старт и станции метро
     // =========================================================================
     // Граница игры (декабрь 2026): город вместе с Дигоми, Авчалой, Цминда Барбаре и Поничалой, сглаженная
     const ORIGINAL_POLYGON_LAT_LNG = [
@@ -628,25 +371,17 @@
     ];
 
     let polygonCoords = ORIGINAL_POLYGON_LAT_LNG.map((p) => [p[0], p[1]]);
-    let polygonHistory = [];
 
     let turfPolygon = null;
-    let turfBoundaryLine = null;
     // СТАРТ — метро «Вокзальная площадь»: остановки вокруг почти поровну во все стороны (45% севернее, 58% восточнее),
     // в среднем 4,9 км, до самой дальней 9,6 км, и тут пересекаются обе линии. В настоящей игре старт берётся с GPS
     const START_NAME = 'М: Вокзальная площадь';
     const startPoint = { lat: 41.72254, lng: 44.79777 };
 
-    const activeRadius = 600; // радиус зоны в метрах (диаметр 1200 м)
-    let currentMode = 'anchors';
-    let isAddMode = false;
-    let activePreset = '32';
+    const activeRadius = 600; // старый радиус зоны: круг «нашли» вне режима зоны и порог проклятий
 
-    // Координаты: © участники OpenStreetMap (ODbL), выгрузка 2026-12-20; osm = ID узла в OSM.
-    // routes = число разных автобусных маршрутов на остановках в радиусе 150 м (порог отбора старых наборов: 7).
-    // Пресет 1: Базовый 31 транспортный узел (22 якоря метро + 9 автобусных хабов)
-    const PRESET_32 = [
-      // Линия метро 1 (Ахметели — Варкетили, 16 станций)
+    // Станции метро. Координаты: © участники OpenStreetMap (ODbL), выгрузка 2026-12-20; osm = ID узла в OSM.
+    const METRO_STATIONS = [
       { id: 1, type: 'metro', name: 'М: Театр Ахметели', lat: 41.79138, lng: 44.81463, osm: 437955651 },
       { id: 2, type: 'metro', name: 'М: Сараджишвили', lat: 41.78406, lng: 44.79992, osm: 437955710 },
       { id: 3, type: 'metro', name: 'М: Гурамишвили', lat: 41.77576, lng: 44.79558, osm: 437955726 },
@@ -663,264 +398,13 @@
       { id: 14, type: 'metro', name: 'М: Исани', lat: 41.68663, lng: 44.83996, osm: 288584317 },
       { id: 15, type: 'metro', name: 'М: Самгори', lat: 41.68552, lng: 44.85448, osm: 729529330 },
       { id: 16, type: 'metro', name: 'М: Варкетили', lat: 41.69190, lng: 44.87088, osm: 7285245527 },
-      // Линия метро 2 (Сабурталинская, 7 станций)
       { id: 18, type: 'metro', name: 'М: Церетели', lat: 41.72641, lng: 44.78766, osm: 729578803 },
       { id: 19, type: 'metro', name: 'М: Технический университет', lat: 41.72035, lng: 44.77664, osm: 729551832 },
       { id: 20, type: 'metro', name: 'М: Медицинский университет', lat: 41.72728, lng: 44.76384, osm: 729561142 },
       { id: 21, type: 'metro', name: 'М: Делиси', lat: 41.72549, lng: 44.74534, osm: 729562894 },
       { id: 22, type: 'metro', name: 'М: Важа-Пшавела', lat: 41.72403, lng: 44.73085, osm: 729562896 },
       { id: 23, type: 'metro', name: 'М: Госуниверситет', lat: 41.72283, lng: 44.71851, osm: 358503996 },
-      // 9 главных автобусных хабов вне метро
-      { id: 24, type: 'bus', name: 'А: Диди Дигоми (ул. 13 Асурели Мама)', lat: 41.77732, lng: 44.76832, perHour: 68, routes: 11, osm: 12345833168 },
-      { id: 25, type: 'bus', name: 'А: Диди Дигоми (ул. Тариела)', lat: 41.78737, lng: 44.75261, perHour: 76, routes: 12, osm: 12815246597 },
-      { id: 26, type: 'bus', name: 'А: Дигоми (аллея Агмашенебели, 44)', lat: 41.76901, lng: 44.76842, perHour: 64, routes: 10, osm: 12345833149 },
-      { id: 27, type: 'bus', name: 'А: Багеби (высотный корпус ТГУ)', lat: 41.71749, lng: 44.72130, perHour: 54, routes: 8, osm: 10830844156 },
-      { id: 28, type: 'bus', name: 'А: Нуцубидзе (поворот на 5-й мкр плато)', lat: 41.73277, lng: 44.72281, perHour: 44, routes: 8, osm: 11381355869 },
-      { id: 29, type: 'bus', name: 'А: Ваке (парк Ваке)', lat: 41.71176, lng: 44.75128, perHour: 123, routes: 20, osm: 11254788853 },
-      { id: 30, type: 'bus', name: 'А: Мухиани (сквер Героев)', lat: 41.78494, lng: 44.82938, perHour: 46, routes: 8, osm: 12877019279 },
-      { id: 31, type: 'bus', name: 'А: Вазисубани (ул. Сулаквелидзе)', lat: 41.70067, lng: 44.85131, perHour: 43, routes: 5, osm: 11816640456 },
-      { id: 32, type: 'bus', name: 'А: Варкетили-3 (ул. Сухишвили)', lat: 41.70245, lng: 44.87194, perHour: 92, routes: 13, osm: 10562477590 }
     ];
-
-    // Пресет 2: Дополнительные 28 магистральных автобусных узлов (итого 59)
-    const EXTRA_TO_60 = [
-      { id: 33, type: 'bus', name: 'А: Глдани (ул. Героев Отечественной войны)', lat: 41.79800, lng: 44.82049, perHour: 81, routes: 13, osm: 1947497513 },
-      { id: 34, type: 'bus', name: 'А: Глдани (ул. Хизанишвили, 104)', lat: 41.80298, lng: 44.82806, routes: 8, osm: 1947497516 },
-      { id: 35, type: 'bus', name: 'А: Варкетили (ул. Чихладзе)', lat: 41.68553, lng: 44.87068, perHour: 165, routes: 26, osm: 10562477599 },
-      { id: 36, type: 'bus', name: 'А: Темка (ул. Монадире)', lat: 41.77597, lng: 44.82572, perHour: 46, routes: 7, osm: 12877018945 },
-      { id: 37, type: 'bus', name: 'А: Темка (поворот на Тбилисское море)', lat: 41.77171, lng: 44.81852, perHour: 56, routes: 9, osm: 10586996921 },
-      { id: 38, type: 'bus', name: 'А: Дигомские мосты', lat: 41.78760, lng: 44.76884, perHour: 25, routes: 5, osm: 12877018579 },
-      { id: 39, type: 'bus', name: 'А: Дигоми (ул. Белиашвили, 142)', lat: 41.78640, lng: 44.77948, perHour: 77, routes: 12, osm: 12584497217 },
-      { id: 40, type: 'bus', name: 'А: Дигоми (ул. Бардзимашвили)', lat: 41.76585, lng: 44.77540, perHour: 86, routes: 11, osm: 4367701915 },
-      { id: 41, type: 'bus', name: 'А: Надзаладеви (районная управа)', lat: 41.76951, lng: 44.79297, perHour: 102, routes: 18, osm: 10586988240 },
-      { id: 42, type: 'bus', name: 'А: Надзаладеви (школа №10)', lat: 41.73745, lng: 44.79561, perHour: 70, routes: 12, osm: 10574569364 },
-      { id: 43, type: 'bus', name: 'А: Ваке (пр. Тамарашвили, 13)', lat: 41.71727, lng: 44.74536, perHour: 24, routes: 4, osm: 11773447669 },
-      { id: 44, type: 'bus', name: 'А: Ул. Цкалсадени', lat: 41.78583, lng: 44.79170, routes: 9, osm: 12877019154 },
-      { id: 45, type: 'bus', name: 'А: Чугурети (ул. Цинамдзгвришвили, 130)', lat: 41.71525, lng: 44.79644, perHour: 73, routes: 13, osm: 11375337804 },
-      { id: 46, type: 'bus', name: 'А: Зоопарк / площадь Героев', lat: 41.71357, lng: 44.78071, perHour: 130, routes: 25, osm: 2052528653 },
-      { id: 47, type: 'bus', name: 'А: Ваке (ул. Рапиэла Эристави)', lat: 41.70907, lng: 44.77464, perHour: 104, routes: 15, osm: 3691148909 },
-      { id: 48, type: 'bus', name: 'А: Ваке (поворот на Черепашье озеро)', lat: 41.70951, lng: 44.74096, perHour: 80, routes: 12, osm: 710737868 },
-      { id: 49, type: 'bus', name: 'А: Сабуртало (ул. Тандзия)', lat: 41.72542, lng: 44.75901, perHour: 25, routes: 6, osm: 2052528647 },
-      { id: 50, type: 'bus', name: 'А: Сабуртало (ул. Картозия, 14)', lat: 41.72413, lng: 44.75056, perHour: 39, routes: 8, osm: 6200186690 },
-      { id: 51, type: 'bus', name: 'А: Варкетили-3 (ул. Купрадзе, 404)', lat: 41.71084, lng: 44.87461, perHour: 39, routes: 5, osm: 10562477606 },
-      { id: 52, type: 'bus', name: 'А: Подъём Элене Ахвледиани', lat: 41.69761, lng: 44.80901, perHour: 129, routes: 22, osm: 10805514900 },
-      { id: 53, type: 'bus', name: 'А: Абанотубани', lat: 41.68885, lng: 44.81282, perHour: 90, routes: 13, osm: 2083053553 },
-      { id: 54, type: 'bus', name: 'А: Ортачала (ул. Ортачала)', lat: 41.67912, lng: 44.82482, perHour: 102, routes: 18, osm: 10559374900 },
-      { id: 55, type: 'bus', name: 'А: Навтлуги (ул. Навтлуги)', lat: 41.68214, lng: 44.83946, perHour: 93, routes: 14, osm: 12877019362 },
-      { id: 56, type: 'bus', name: 'А: Московский проспект, 24а', lat: 41.67656, lng: 44.87553, perHour: 63, routes: 8, osm: 12877019344 },
-      { id: 57, type: 'bus', name: 'А: Ул. Гергети', lat: 41.68983, lng: 44.79414, perHour: 33, routes: 8, osm: 11494624646 },
-      { id: 58, type: 'bus', name: 'А: Варкетили (детский сад №160)', lat: 41.69791, lng: 44.87857, perHour: 52, routes: 9, osm: 10562480426 },
-      { id: 59, type: 'bus', name: 'А: Варкетили (ул. Триалети)', lat: 41.68385, lng: 44.87918, perHour: 72, routes: 13, osm: 5061355763 },
-      { id: 60, type: 'bus', name: 'А: Африка (ул. Самаргулиани)', lat: 41.67301, lng: 44.88346, perHour: 55, routes: 7, osm: 1596356140 }
-    ];
-
-    // Пресет 3: Дополнительные 30 уличных/магистральных узлов на суше (итого 89)
-    const EXTRA_TO_90 = [
-      { id: 61, type: 'bus', name: 'А: Глдани (ул. Керчи, 18)', lat: 41.79484, lng: 44.80849, perHour: 71, routes: 12, osm: 11518634628 },
-      { id: 62, type: 'bus', name: 'А: Ул. Реваза Уридия', lat: 41.72977, lng: 44.82821, perHour: 52, routes: 8, osm: 10574591146 },
-      { id: 63, type: 'bus', name: 'А: Темка (3-й мкр, 1-й квартал)', lat: 41.78099, lng: 44.81186, perHour: 35, routes: 7, osm: 12877019275 },
-      { id: 64, type: 'bus', name: 'А: Авчала (мост Глданула)', lat: 41.80443, lng: 44.79963, perHour: 32, routes: 7, osm: 12877019239 },
-      { id: 65, type: 'bus', name: 'А: Темка (ул. Гобронидзе, 23)', lat: 41.78509, lng: 44.82336, perHour: 68, routes: 13, osm: 12877019320 },
-      { id: 66, type: 'bus', name: 'А: Темка (11-й мкр, 2-й квартал)', lat: 41.77463, lng: 44.81147, perHour: 56, routes: 9, osm: 10586996910 },
-      { id: 67, type: 'bus', name: 'А: Чугурети (ул. Узнадзе)', lat: 41.70366, lng: 44.80134, perHour: 21, routes: 3, osm: 11584155945 },
-      { id: 68, type: 'bus', name: 'А: Дигоми (ул. Чачава)', lat: 41.77594, lng: 44.77476, perHour: 78, routes: 10, osm: 12815246591 },
-      { id: 69, type: 'bus', name: 'А: Ул. Зигзаг I', lat: 41.75941, lng: 44.78798, perHour: 92, routes: 16, osm: 10586988235 },
-      { id: 70, type: 'bus', name: 'А: Дидубе (районная управа)', lat: 41.75479, lng: 44.77746, perHour: 67, routes: 10, osm: 12876037965 },
-      { id: 71, type: 'bus', name: 'А: Парк Киквидзе', lat: 41.74936, lng: 44.79066, perHour: 39, routes: 7, osm: 10778604831 },
-      { id: 72, type: 'bus', name: 'А: Глдани (районная управа)', lat: 41.78948, lng: 44.80091, perHour: 16, routes: 4, osm: 12877019254 },
-      { id: 73, type: 'bus', name: 'А: Сабуртало (школа Комарова)', lat: 41.72744, lng: 44.73743, perHour: 60, routes: 12, osm: 12876999574 },
-      { id: 74, type: 'bus', name: 'А: Дидубе (Нац. скрининговый центр)', lat: 41.73475, lng: 44.78331, perHour: 117, routes: 16, osm: 12906148800 },
-      { id: 75, type: 'bus', name: 'А: Варкетили-3 (4-й мкр, корп. 421)', lat: 41.70826, lng: 44.88155, perHour: 51, routes: 7, osm: 12877019075 },
-      { id: 76, type: 'bus', name: 'А: Сабуртало (пр. Пекини)', lat: 41.72424, lng: 44.77088, perHour: 52, routes: 9, osm: 12877018234 },
-      { id: 77, type: 'bus', name: 'А: Сабуртало (пл. Зураба Жвания)', lat: 41.73105, lng: 44.76685, perHour: 60, routes: 10, osm: 12312828001 },
-      { id: 78, type: 'bus', name: 'А: Нуцубидзе (ул. Жгенти, 18)', lat: 41.72760, lng: 44.72533, perHour: 54, routes: 10, osm: 12877019308 },
-      { id: 79, type: 'bus', name: 'А: Чугурети (пл. Читая)', lat: 41.71020, lng: 44.80462, perHour: 71, routes: 11, osm: 12877019215 },
-      { id: 80, type: 'bus', name: 'А: Ваке (парк Мзиури)', lat: 41.70961, lng: 44.76872, perHour: 102, routes: 16, osm: 11373145669 },
-      { id: 81, type: 'bus', name: 'А: Вера (ул. Джанашиа)', lat: 41.70791, lng: 44.78293, perHour: 121, routes: 19, osm: 11373145677 },
-      { id: 82, type: 'bus', name: 'А: Чугурети (пр. Агмашенебели)', lat: 41.71862, lng: 44.79147, perHour: 152, routes: 23, osm: 1448036231 },
-      { id: 83, type: 'bus', name: 'А: Чугурети (пл. Пиросмани)', lat: 41.71621, lng: 44.80250, perHour: 100, routes: 17, osm: 11368918438 },
-      { id: 84, type: 'bus', name: 'А: Самгори (ул. Цулукидзе, 16)', lat: 41.69226, lng: 44.86320, perHour: 60, routes: 8, osm: 12877006191 },
-      { id: 85, type: 'bus', name: 'А: Мост Мира', lat: 41.69252, lng: 44.80762, perHour: 39, routes: 6, osm: 12154010401 },
-      { id: 86, type: 'bus', name: 'А: Исани (ул. Леха Качинского)', lat: 41.68716, lng: 44.83402, perHour: 83, routes: 11, osm: 994380276 },
-      { id: 87, type: 'bus', name: 'А: Площадь Габриэла Салоси', lat: 41.67745, lng: 44.83863, perHour: 77, routes: 12, osm: 9964746355 },
-      { id: 88, type: 'bus', name: 'А: Самгори (ул. Черкезишвили)', lat: 41.68412, lng: 44.86024, perHour: 179, routes: 30, osm: 12855130182 },
-      { id: 89, type: 'bus', name: 'А: Ул. Сараджишвили, 12', lat: 41.79905, lng: 44.79888, perHour: 24, routes: 5, osm: 12570903857 },
-      { id: 90, type: 'bus', name: 'А: Варкетили-3 (пл. Сухишвили)', lat: 41.70280, lng: 44.88094, perHour: 58, routes: 8, osm: 10562477587 }
-    ];
-
-    // Наборы с малым нахлёстом. Метро: все станции (обе «Вокзальные площади» — один якорь).
-    // Канатные дороги (type: 'cable'): станции, чей круг не выходит за край и не накрывает метро больше чем на 20%.
-    // Автобусы: не меньше 12 рейсов в час (все направления, 10:00–18:00, худший из дней: будни, сб, вс).
-    // balance — нахлёст автобусной или канатной зоны с любой соседней до 20%, у точек для закрытия дырок до 23%;
-    // strict — у добавленной зоны не больше одного соседа. Метро закреплено и между собой может перекрываться сильнее.
-    // perHour: GTFS ge-tbilisi (jbb.ghsq.de, Transitous) от 2026-12-20, остановки в радиусе 150 м.
-    const LOW_OVERLAP_SETS = {
-      balance: [
-        { id: 1, type: 'metro', name: 'М: 300 Арагвинцев', lat: 41.68799, lng: 44.82623, osm: 288584312 },
-        { id: 2, type: 'metro', name: 'М: Исани', lat: 41.68663, lng: 44.83996, osm: 288584317 },
-        { id: 3, type: 'metro', name: 'М: Руставели', lat: 41.70350, lng: 44.78965, osm: 289358478 },
-        { id: 4, type: 'metro', name: 'М: Площадь Свободы', lat: 41.69452, lng: 44.80056, osm: 289358479 },
-        { id: 5, type: 'metro', name: 'М: Надзаладеви', lat: 41.73340, lng: 44.79643, osm: 289383777 },
-        { id: 6, type: 'metro', name: 'М: Марджанишвили', lat: 41.70959, lng: 44.79687, osm: 289384125 },
-        { id: 7, type: 'metro', name: 'М: Госуниверситет', lat: 41.72283, lng: 44.71851, osm: 358503996 },
-        { id: 8, type: 'metro', name: 'М: Театр Ахметели', lat: 41.79138, lng: 44.81463, osm: 437955651 },
-        { id: 9, type: 'metro', name: 'М: Сараджишвили', lat: 41.78406, lng: 44.79992, osm: 437955710 },
-        { id: 10, type: 'metro', name: 'М: Гурамишвили', lat: 41.77576, lng: 44.79558, osm: 437955726 },
-        { id: 11, type: 'metro', name: 'М: Гоциридзе', lat: 41.74294, lng: 44.78405, osm: 725175525 },
-        { id: 12, type: 'metro', name: 'М: Самгори', lat: 41.68552, lng: 44.85448, osm: 729529330 },
-        { id: 13, type: 'metro', name: 'М: Технический университет', lat: 41.72035, lng: 44.77664, osm: 729551832 },
-        { id: 14, type: 'metro', name: 'М: Медицинский университет', lat: 41.72728, lng: 44.76384, osm: 729561142 },
-        { id: 15, type: 'metro', name: 'М: Делиси', lat: 41.72549, lng: 44.74534, osm: 729562894 },
-        { id: 16, type: 'metro', name: 'М: Важа-Пшавела', lat: 41.72403, lng: 44.73085, osm: 729562896 },
-        { id: 17, type: 'metro', name: 'М: Церетели', lat: 41.72641, lng: 44.78766, osm: 729578803 },
-        { id: 18, type: 'metro', name: 'М: Дидубе', lat: 41.74945, lng: 44.77999, osm: 4632061332 },
-        { id: 19, type: 'metro', name: 'М: Грмагеле', lat: 41.76497, lng: 44.78996, osm: 5267558014 },
-        { id: 20, type: 'metro', name: 'М: Авлабари', lat: 41.69226, lng: 44.81584, osm: 5768595732 },
-        { id: 21, type: 'metro', name: 'М: Вокзальная площадь (1 и 2)', lat: 41.72254, lng: 44.79777, osm: 7285245525 },
-        { id: 22, type: 'metro', name: 'М: Варкетили', lat: 41.69190, lng: 44.87088, osm: 7285245527 },
-        { id: 23, type: 'cable', name: 'К: Нарикала (канатка Рике — Нарикала)', lat: 41.68804, lng: 44.80721, osm: 4405471276 },
-        { id: 24, type: 'cable', name: 'К: Парк Ваке (канатка на Черепашье озеро)', lat: 41.71147, lng: 44.75344, osm: 1628629118 },
-        { id: 25, type: 'cable', name: 'К: Мтацминда (канатка Руставели — Мтацминда)', lat: 41.69573, lng: 44.78639, osm: 4431740449 },
-        { id: 26, type: 'bus', name: 'А: Варкетили (ул. Лорткипанидзе)', lat: 41.68106, lng: 44.87079, perHour: 149, routes: 26, osm: 8661695732 },
-        { id: 27, type: 'bus', name: 'А: Ул. Мераба Алексидзе', lat: 41.71575, lng: 44.78520, perHour: 139, routes: 22, osm: 10814607896 },
-        { id: 28, type: 'bus', name: 'А: Дидубе (Нац. скрининговый центр)', lat: 41.73475, lng: 44.78331, perHour: 117, routes: 16, osm: 12906148800 },
-        { id: 29, type: 'bus', name: 'А: Ортачала (ул. Ортачала)', lat: 41.67912, lng: 44.82482, perHour: 102, routes: 18, osm: 10559374900 },
-        { id: 30, type: 'bus', name: 'А: Ул. Гвазаури', lat: 41.75360, lng: 44.78916, perHour: 91, routes: 16, osm: 10586988230 },
-        { id: 31, type: 'bus', name: 'А: Дигоми (ул. Пайчадзе, 14)', lat: 41.76201, lng: 44.77438, perHour: 86, routes: 11, osm: 769126483 },
-        { id: 32, type: 'bus', name: 'А: Диди Дигоми (ул. Брцкинвале)', lat: 41.78892, lng: 44.76449, perHour: 80, routes: 13, osm: 4468158290 },
-        { id: 33, type: 'bus', name: 'А: Дигомский лесопарк', lat: 41.76963, lng: 44.77476, perHour: 78, routes: 10, osm: 1204284640 },
-        { id: 34, type: 'bus', name: 'А: Варкетили-3 (парк Сухишвили)', lat: 41.70195, lng: 44.87359, perHour: 77, routes: 11, osm: 10560185597 },
-        { id: 35, type: 'bus', name: 'А: Площадь Габриэла Салоси', lat: 41.67749, lng: 44.83887, perHour: 77, routes: 12, osm: 9788941264 },
-        { id: 36, type: 'bus', name: 'А: Диди Дигоми (ул. Теймураза I)', lat: 41.78735, lng: 44.74950, perHour: 69, routes: 11, osm: 11255082039 },
-        { id: 37, type: 'bus', name: 'А: Темка (ул. Гобронидзе, 25)', lat: 41.78514, lng: 44.82264, perHour: 68, routes: 13, osm: 12877018947 },
-        { id: 38, type: 'bus', name: 'А: Диди Дигоми (ул. Тереверко)', lat: 41.77732, lng: 44.76899, perHour: 68, routes: 11, osm: 12877018759 },
-        { id: 39, type: 'bus', name: 'А: Глдани (ул. Кецховели)', lat: 41.80025, lng: 44.82407, perHour: 65, routes: 10, osm: 1947497511 },
-        { id: 40, type: 'bus', name: 'А: Дигоми (ул. Баланчина, 26)', lat: 41.78667, lng: 44.77427, perHour: 58, routes: 9, osm: 12815246593 },
-        { id: 41, type: 'bus', name: 'А: Темка (Тбилисское море)', lat: 41.77042, lng: 44.81771, perHour: 56, routes: 9, osm: 10586996922 },
-        { id: 42, type: 'bus', name: 'А: Вазисубани (школа №157)', lat: 41.69565, lng: 44.86133, perHour: 49, routes: 6, osm: 11816640414 },
-        { id: 43, type: 'bus', name: 'А: Ваке (ул. Кордзая)', lat: 41.70916, lng: 44.73379, perHour: 47, routes: 6, osm: 12877019290 },
-        { id: 44, type: 'bus', name: 'А: Темка (ул. Монадире)', lat: 41.77606, lng: 44.82561, perHour: 46, routes: 7, osm: 12877018946 },
-        { id: 45, type: 'bus', name: 'А: Нуцубидзе (поворот на 5-й мкр плато)', lat: 41.73277, lng: 44.72281, perHour: 44, routes: 8, osm: 11381355869 },
-        { id: 46, type: 'bus', name: 'А: Вазисубани (детский сад №136)', lat: 41.70571, lng: 44.84304, perHour: 44, routes: 5, osm: 12877018872 },
-        { id: 47, type: 'bus', name: 'А: Вазисубани (ул. Сулаквелидзе)', lat: 41.70069, lng: 44.85162, perHour: 43, routes: 5, osm: 11816640455 },
-        { id: 48, type: 'bus', name: 'А: Мухиани (пр. Думбадзе, 10)', lat: 41.78544, lng: 44.83472, perHour: 42, routes: 7, osm: 12877018927 },
-        { id: 49, type: 'bus', name: 'А: Чугурети (ул. Св. Николоза)', lat: 41.70188, lng: 44.80748, perHour: 39, routes: 6, osm: 11297724667 },
-        { id: 50, type: 'bus', name: 'А: Сабуртало (ул. Готуа, Бактериофаг)', lat: 41.72799, lng: 44.77408, perHour: 39, routes: 8, osm: 11478634086 },
-        { id: 51, type: 'bus', name: 'А: Глдани (ул. Микатадзе)', lat: 41.80805, lng: 44.81765, perHour: 39, routes: 5, osm: 11283704506 },
-        { id: 52, type: 'bus', name: 'А: Ул. Худадова, 77', lat: 41.72537, lng: 44.81110, perHour: 39, routes: 6, osm: 10574591154 },
-        { id: 53, type: 'bus', name: 'А: Глдани (аллея Грузино-еврейского братства)', lat: 41.79871, lng: 44.81211, perHour: 36, routes: 5, osm: 12425650897 },
-        { id: 54, type: 'bus', name: 'А: Темка (3-й мкр, 1-й квартал)', lat: 41.78093, lng: 44.81168, perHour: 35, routes: 7, osm: 4155160346 },
-        { id: 55, type: 'bus', name: 'А: Ул. Богдана Хмельницкого, 7', lat: 41.67199, lng: 44.87847, perHour: 35, routes: 5, osm: 4381914798 },
-        { id: 56, type: 'bus', name: 'А: Ул. Юрия Гагарина, 24', lat: 41.73847, lng: 44.76968, perHour: 35, routes: 5, osm: 11373992229 },
-        { id: 57, type: 'bus', name: 'А: Пр. Габриэла Салоси, 120', lat: 41.67320, lng: 44.86217, perHour: 34, routes: 5, osm: 12877019361 },
-        { id: 58, type: 'bus', name: 'А: Пр. Габриэла Салоси, 52', lat: 41.67612, lng: 44.84918, perHour: 34, routes: 5, osm: 11557894269 },
-        { id: 59, type: 'bus', name: 'А: Авчала (мост Глданула)', lat: 41.80443, lng: 44.79963, perHour: 32, routes: 7, osm: 12877019239 },
-        { id: 60, type: 'bus', name: 'А: Дигоми (ул. Бохуа, 5)', lat: 41.78012, lng: 44.78016, perHour: 32, routes: 5, osm: 12815246592 },
-        { id: 61, type: 'bus', name: 'А: Варкетили (ул. Васадзе, север)', lat: 41.68842, lng: 44.88331, perHour: 28, routes: 4, osm: 10568035972 },
-        { id: 62, type: 'bus', name: 'А: Ул. Саингило, 10', lat: 41.69994, lng: 44.81724, perHour: 27, routes: 5, osm: 12877018981 },
-        { id: 63, type: 'bus', name: 'А: Нуцубидзе (ул. Датуашвили, 5)', lat: 41.73204, lng: 44.73421, perHour: 26, routes: 4, osm: 12877018500 },
-        { id: 64, type: 'bus', name: 'А: Ваке (пр. Тамарашвили, 13)', lat: 41.71727, lng: 44.74536, perHour: 24, routes: 4, osm: 11773447669 },
-        { id: 65, type: 'bus', name: 'А: Пр. Сараджишвили, 11', lat: 41.79370, lng: 44.80057, perHour: 24, routes: 5, osm: 12877019236 },
-        { id: 66, type: 'bus', name: 'А: Подъём Маро Макашвили, 6', lat: 41.68613, lng: 44.79269, perHour: 23, routes: 7, osm: 11425512218 },
-        { id: 67, type: 'bus', name: 'А: Варкетили-3 (2-й мкр, корп. 34)', lat: 41.70599, lng: 44.88623, perHour: 22, routes: 3, osm: 13534222620 },
-        { id: 68, type: 'bus', name: 'А: ТЦ Tbilisi Sea Plaza', lat: 41.70712, lng: 44.86079, perHour: 21, routes: 3, osm: 10574808436 },
-        { id: 69, type: 'bus', name: 'А: Ваке (ул. Напареули)', lat: 41.70719, lng: 44.77620, perHour: 20, routes: 2, osm: 11511474411 },
-        { id: 70, type: 'bus', name: 'А: Ул. Константине Амираджиби, 71', lat: 41.69781, lng: 44.83920, perHour: 20, routes: 5, osm: 12877019057 },
-        { id: 71, type: 'bus', name: 'А: Варкетили (ул. Лорткипанидзе, 22)', lat: 41.67830, lng: 44.88419, perHour: 18, routes: 4, osm: 12877018636 },
-        { id: 72, type: 'bus', name: 'А: Ул. Мнатоби', lat: 41.71120, lng: 44.82021, perHour: 18, routes: 3, osm: 12511755563 },
-        { id: 73, type: 'bus', name: 'А: Ул. Самгерети, 26', lat: 41.73253, lng: 44.82343, perHour: 18, routes: 3, osm: 10574569415 },
-        { id: 74, type: 'bus', name: 'А: Чугурети (ж/д путепровод)', lat: 41.71166, lng: 44.80660, perHour: 18, routes: 4, osm: 11204239355 },
-        { id: 75, type: 'bus', name: 'А: Ивертубани (ул. Рехи)', lat: 41.72654, lng: 44.83093, perHour: 18, routes: 2, osm: 10673944937 },
-        { id: 76, type: 'bus', name: 'А: Сабуртало (Первая экспериментальная школа)', lat: 41.72121, lng: 44.75733, perHour: 17, routes: 3, osm: 6200248760 },
-        { id: 77, type: 'bus', name: 'А: Ваке (ул. Тактакишвили)', lat: 41.70776, lng: 44.76452, perHour: 17, routes: 2, osm: 11962836769 },
-        { id: 78, type: 'bus', name: 'А: Варкетили (ул. Борцов за единство Грузии, 44)', lat: 41.69777, lng: 44.88574, perHour: 16, routes: 4, osm: 10562480432 },
-        { id: 79, type: 'bus', name: 'А: Посёлок Хуалинг, 9', lat: 41.71355, lng: 44.87484, perHour: 16, routes: 2, osm: 10562480416 },
-        { id: 80, type: 'bus', name: 'А: Военный городок', lat: 41.71946, lng: 44.83823, perHour: 16, routes: 2, osm: 12768451665 },
-        { id: 81, type: 'bus', name: 'А: Вашлиджвари (5-я зона)', lat: 41.75399, lng: 44.76498, perHour: 15, routes: 2, osm: 5148952622 },
-        { id: 82, type: 'bus', name: 'А: Ул. Мери Шервашидзе', lat: 41.73462, lng: 44.83921, perHour: 15, routes: 3, osm: 10673944936 },
-        { id: 83, type: 'bus', name: 'А: Ул. Бугеули', lat: 41.73493, lng: 44.81372, perHour: 15, routes: 2, osm: 10574569392 },
-        { id: 84, type: 'bus', name: 'А: Глдани (ул. Миракишвили, 12)', lat: 41.80337, lng: 44.83513, perHour: 15, routes: 2, osm: 12877018370 },
-        { id: 85, type: 'bus', name: 'А: Ул. Серги Дурмишидзе', lat: 41.69180, lng: 44.84858, perHour: 14, routes: 3, osm: 12877006199 },
-        { id: 86, type: 'bus', name: 'А: 1-й тупик Абули', lat: 41.70258, lng: 44.82745, perHour: 14, routes: 2, osm: 12877019141 },
-        { id: 87, type: 'bus', name: 'А: Посёлок у озера Лиси', lat: 41.73634, lng: 44.74690, perHour: 13, routes: 3, osm: 10678196305 },
-        { id: 88, type: 'bus', name: 'А: Подъём Махата', lat: 41.71196, lng: 44.83571, perHour: 13, routes: 1, osm: 12768451662 },
-        { id: 89, type: 'bus', name: 'А: Ул. Цинанаури, 93', lat: 41.67617, lng: 44.81375, perHour: 13, routes: 5, osm: 12877019010 },
-        { id: 90, type: 'bus', name: 'А: Сабуртало (школа №203)', lat: 41.72987, lng: 44.75502, perHour: 17, routes: 3, osm: 4368517111 },
-        { id: 91, type: 'bus', name: 'А: Санзона (ул. Тианети)', lat: 41.76965, lng: 44.80032, perHour: 27, routes: 5, osm: 4903612622 },
-        { id: 92, type: 'bus', name: 'А: Надзаладеви (ул. Джавская)', lat: 41.74250, lng: 44.79383, perHour: 70, routes: 12, osm: 4918363321 },
-        { id: 93, type: 'cable', name: 'К: Багеби (канатка Университет — Багеби)', lat: 41.71384, lng: 44.71768, osm: 4451761310 },
-      ],
-      strict: [
-        { id: 1, type: 'metro', name: 'М: 300 Арагвинцев', lat: 41.68799, lng: 44.82623, osm: 288584312 },
-        { id: 2, type: 'metro', name: 'М: Исани', lat: 41.68663, lng: 44.83996, osm: 288584317 },
-        { id: 3, type: 'metro', name: 'М: Руставели', lat: 41.70350, lng: 44.78965, osm: 289358478 },
-        { id: 4, type: 'metro', name: 'М: Площадь Свободы', lat: 41.69452, lng: 44.80056, osm: 289358479 },
-        { id: 5, type: 'metro', name: 'М: Надзаладеви', lat: 41.73340, lng: 44.79643, osm: 289383777 },
-        { id: 6, type: 'metro', name: 'М: Марджанишвили', lat: 41.70959, lng: 44.79687, osm: 289384125 },
-        { id: 7, type: 'metro', name: 'М: Госуниверситет', lat: 41.72283, lng: 44.71851, osm: 358503996 },
-        { id: 8, type: 'metro', name: 'М: Театр Ахметели', lat: 41.79138, lng: 44.81463, osm: 437955651 },
-        { id: 9, type: 'metro', name: 'М: Сараджишвили', lat: 41.78406, lng: 44.79992, osm: 437955710 },
-        { id: 10, type: 'metro', name: 'М: Гурамишвили', lat: 41.77576, lng: 44.79558, osm: 437955726 },
-        { id: 11, type: 'metro', name: 'М: Гоциридзе', lat: 41.74294, lng: 44.78405, osm: 725175525 },
-        { id: 12, type: 'metro', name: 'М: Самгори', lat: 41.68552, lng: 44.85448, osm: 729529330 },
-        { id: 13, type: 'metro', name: 'М: Технический университет', lat: 41.72035, lng: 44.77664, osm: 729551832 },
-        { id: 14, type: 'metro', name: 'М: Медицинский университет', lat: 41.72728, lng: 44.76384, osm: 729561142 },
-        { id: 15, type: 'metro', name: 'М: Делиси', lat: 41.72549, lng: 44.74534, osm: 729562894 },
-        { id: 16, type: 'metro', name: 'М: Важа-Пшавела', lat: 41.72403, lng: 44.73085, osm: 729562896 },
-        { id: 17, type: 'metro', name: 'М: Церетели', lat: 41.72641, lng: 44.78766, osm: 729578803 },
-        { id: 18, type: 'metro', name: 'М: Дидубе', lat: 41.74945, lng: 44.77999, osm: 4632061332 },
-        { id: 19, type: 'metro', name: 'М: Грмагеле', lat: 41.76497, lng: 44.78996, osm: 5267558014 },
-        { id: 20, type: 'metro', name: 'М: Авлабари', lat: 41.69226, lng: 44.81584, osm: 5768595732 },
-        { id: 21, type: 'metro', name: 'М: Вокзальная площадь (1 и 2)', lat: 41.72254, lng: 44.79777, osm: 7285245525 },
-        { id: 22, type: 'metro', name: 'М: Варкетили', lat: 41.69190, lng: 44.87088, osm: 7285245527 },
-        { id: 23, type: 'cable', name: 'К: Парк Ваке (канатка на Черепашье озеро)', lat: 41.71147, lng: 44.75344, osm: 1628629118 },
-        { id: 24, type: 'cable', name: 'К: Мтацминда (канатка Руставели — Мтацминда)', lat: 41.69573, lng: 44.78639, osm: 4431740449 },
-        { id: 25, type: 'bus', name: 'А: Московский проспект, 19', lat: 41.68123, lng: 44.86748, perHour: 171, routes: 27, osm: 11816734964 },
-        { id: 26, type: 'bus', name: 'А: Варкетили (медиатека)', lat: 41.69980, lng: 44.87102, perHour: 101, routes: 16, osm: 12877018409 },
-        { id: 27, type: 'bus', name: 'А: Дигоми (ул. Пайчадзе, 14)', lat: 41.76201, lng: 44.77438, perHour: 86, routes: 11, osm: 769126483 },
-        { id: 28, type: 'bus', name: 'А: Диди Дигоми (ул. Брцкинвале)', lat: 41.78892, lng: 44.76449, perHour: 80, routes: 13, osm: 4468158290 },
-        { id: 29, type: 'bus', name: 'А: Дигоми (ул. Ониани)', lat: 41.77205, lng: 44.77479, perHour: 78, routes: 10, osm: 11610272935 },
-        { id: 30, type: 'bus', name: 'А: Темка (пр. Думбадзе, 4)', lat: 41.78433, lng: 44.82646, perHour: 73, routes: 14, osm: 12877019280 },
-        { id: 31, type: 'bus', name: 'А: Варкетили (ул. Васадзе)', lat: 41.68387, lng: 44.88231, perHour: 72, routes: 13, osm: 12473563788 },
-        { id: 32, type: 'bus', name: 'А: Диди Дигоми (ул. Теймураза I)', lat: 41.78735, lng: 44.74950, perHour: 69, routes: 11, osm: 11255082039 },
-        { id: 33, type: 'bus', name: 'А: Дигоми (Полиция охраны)', lat: 41.78163, lng: 44.76867, perHour: 68, routes: 11, osm: 11373966132 },
-        { id: 34, type: 'bus', name: 'А: Ваке (ул. Кордзая)', lat: 41.70916, lng: 44.73379, perHour: 47, routes: 6, osm: 12877019290 },
-        { id: 35, type: 'bus', name: 'А: Темка (колледж ж/д транспорта)', lat: 41.77181, lng: 44.82192, perHour: 46, routes: 7, osm: 11207957414 },
-        { id: 36, type: 'bus', name: 'А: Дигоми (ул. Боба Уолша)', lat: 41.78683, lng: 44.78242, perHour: 45, routes: 7, osm: 12877018455 },
-        { id: 37, type: 'bus', name: 'А: Ул. Мананы Лоладзе', lat: 41.72918, lng: 44.82626, perHour: 40, routes: 6, osm: 10574591143 },
-        { id: 38, type: 'bus', name: 'А: Ул. Келаптришвили', lat: 41.72684, lng: 44.81193, perHour: 39, routes: 6, osm: 10574591152 },
-        { id: 39, type: 'bus', name: 'А: Глдани (ул. Микатадзе)', lat: 41.80792, lng: 44.81888, perHour: 39, routes: 5, osm: 12877019164 },
-        { id: 40, type: 'bus', name: 'А: Ул. Шоты Надирашвили', lat: 41.67418, lng: 44.85678, perHour: 39, routes: 6, osm: 3656301419 },
-        { id: 41, type: 'bus', name: 'А: Ул. Юрия Гагарина, 24', lat: 41.73847, lng: 44.76968, perHour: 35, routes: 5, osm: 11373992229 },
-        { id: 42, type: 'bus', name: 'А: Ул. Болниси', lat: 41.67656, lng: 44.84470, perHour: 34, routes: 5, osm: 11012773860 },
-        { id: 43, type: 'bus', name: 'А: Авчала (автобусная ремонтная база)', lat: 41.80716, lng: 44.79968, perHour: 33, routes: 7, osm: 12877019240 },
-        { id: 44, type: 'bus', name: 'А: Канатная дорога Самгори — Вазисубани', lat: 41.69624, lng: 44.85554, perHour: 27, routes: 4, osm: 1416036581 },
-        { id: 45, type: 'bus', name: 'А: Темка (3-й мкр, корп. 70)', lat: 41.77943, lng: 44.81398, perHour: 24, routes: 5, osm: 12877018481 },
-        { id: 46, type: 'bus', name: 'А: Пр. Сараджишвили, 6', lat: 41.79571, lng: 44.80048, perHour: 24, routes: 5, osm: 12877019237 },
-        { id: 47, type: 'bus', name: 'А: Подъём Маро Макашвили, 6', lat: 41.68613, lng: 44.79269, perHour: 23, routes: 7, osm: 11425512218 },
-        { id: 48, type: 'bus', name: 'А: Варкетили-3 (2-й мкр, корп. 34)', lat: 41.70599, lng: 44.88623, perHour: 22, routes: 3, osm: 13534222620 },
-        { id: 49, type: 'bus', name: 'А: Московский проспект, 35', lat: 41.67375, lng: 44.88082, perHour: 21, routes: 4, osm: 12877018694 },
-        { id: 50, type: 'bus', name: 'А: ТЦ Tbilisi Sea Plaza', lat: 41.70712, lng: 44.86079, perHour: 21, routes: 3, osm: 10574808436 },
-        { id: 51, type: 'bus', name: 'А: Вазисубани (поворот Лежава)', lat: 41.70642, lng: 44.84814, perHour: 21, routes: 2, osm: 12877019222 },
-        { id: 52, type: 'bus', name: 'А: Ваке (ул. Напареули)', lat: 41.70719, lng: 44.77620, perHour: 20, routes: 2, osm: 11511474411 },
-        { id: 53, type: 'bus', name: 'А: Ул. Константине Амираджиби, 71', lat: 41.69781, lng: 44.83920, perHour: 20, routes: 5, osm: 12877019057 },
-        { id: 54, type: 'bus', name: 'А: Ивертубани (ул. Канчели)', lat: 41.72315, lng: 44.83507, perHour: 17, routes: 2, osm: 10591487579 },
-        { id: 55, type: 'bus', name: 'А: Варкетили (ул. Борцов за единство Грузии, 44)', lat: 41.69777, lng: 44.88574, perHour: 16, routes: 4, osm: 10562480432 },
-        { id: 56, type: 'bus', name: 'А: Посёлок Хуалинг, 9', lat: 41.71355, lng: 44.87484, perHour: 16, routes: 2, osm: 10562480416 },
-        { id: 57, type: 'bus', name: 'А: Вашлиджвари (5-я зона)', lat: 41.75399, lng: 44.76498, perHour: 15, routes: 2, osm: 5148952622 },
-        { id: 58, type: 'bus', name: 'А: Ул. Мери Шервашидзе', lat: 41.73462, lng: 44.83921, perHour: 15, routes: 3, osm: 10673944936 },
-        { id: 59, type: 'bus', name: 'А: Ул. Бугеули', lat: 41.73493, lng: 44.81372, perHour: 15, routes: 2, osm: 10574569392 },
-        { id: 60, type: 'bus', name: 'А: Глдани (ул. Миракишвили, 12)', lat: 41.80337, lng: 44.83513, perHour: 15, routes: 2, osm: 12877018370 },
-        { id: 61, type: 'bus', name: 'А: Ул. Пааты Саакадзе, 32', lat: 41.70875, lng: 44.81547, perHour: 14, routes: 2, osm: 12877018769 },
-        { id: 62, type: 'bus', name: 'А: 1-й тупик Абули', lat: 41.70258, lng: 44.82745, perHour: 14, routes: 2, osm: 12877019141 },
-        { id: 63, type: 'bus', name: 'А: Посёлок у озера Лиси', lat: 41.73634, lng: 44.74690, perHour: 13, routes: 3, osm: 10678196305 },
-        { id: 64, type: 'bus', name: 'А: Подъём Махата', lat: 41.71196, lng: 44.83571, perHour: 13, routes: 1, osm: 12768451662 },
-        { id: 65, type: 'bus', name: 'А: Ул. Цинанаури, 93', lat: 41.67617, lng: 44.81375, perHour: 13, routes: 5, osm: 12877019010 },
-      ],
-    };
-
-    let anchors = PRESET_32.map((a) => ({ ...a }));
-    let nextAnchorId = 91;
 
     // =========================================================================
     // 2. Инициализация карты Leaflet и 4 базовых слоёв
@@ -1028,11 +512,9 @@
       weight: 2.5,
       opacity: 0.95,
       fillColor: '#ff4b2a',
-      fillOpacity: 0.08,
+      fillOpacity: 0,
       dashArray: '6, 4'
     }).addTo(map);
-
-    const polygonEditLayer = L.layerGroup().addTo(map);
 
     const startIcon = L.divIcon({
       className: '',
@@ -1046,8 +528,6 @@
       zIndexOffset: 1000
     }).addTo(map);
 
-    const anchorLayers = new Map();
-
     // =========================================================================
     // 3. Геометрия и валидация через Turf.js (с безопасным fallback)
     // =========================================================================
@@ -1059,8 +539,6 @@
       if (!hasTurf()) {
         document.getElementById('polyStatsText').textContent =
           `Large • ${polygonCoords.length} вершин (Turf.js недоступен)`;
-        document.getElementById('startCoordsText').textContent =
-          `${startPoint.lat.toFixed(5)}, ${startPoint.lng.toFixed(5)}`;
         updateStartMarker();
         showMapWarning('Turf.js не загрузился — проверка дистанции до границы временно упрощена.');
         return;
@@ -1072,7 +550,6 @@
           [polygonCoords[0][1], polygonCoords[0][0]]
         ];
         turfPolygon = turf.polygon([closedRingLngLat]);
-        turfBoundaryLine = turf.polygonToLine(turfPolygon);
 
         updatePolygonStats();
         updateStartMarker();
@@ -1092,8 +569,6 @@
         `Large • ~${areaKm2.toFixed(1)} км² • ${polygonCoords.length} вершин`;
       document.getElementById('polyDimsText').textContent =
         `С–Ю: ${nsKm.toFixed(1)} км • З–В: ${ewKm.toFixed(1)} км`;
-      document.getElementById('startCoordsText').textContent =
-        `${startPoint.lat.toFixed(5)}, ${startPoint.lng.toFixed(5)}`;
     }
 
     function updateStartMarker() {
@@ -1111,72 +586,6 @@
       `);
     }
 
-    function validateAnchor(anchor) {
-      if (!turfPolygon || !turfBoundaryLine) {
-        return { inside: true, distMeters: 0, marginMeters: -activeRadius, isValid: false };
-      }
-      const pt = turf.point([anchor.lng, anchor.lat]);
-      const inside = turf.booleanPointInPolygon(pt, turfPolygon);
-      const distMeters = turf.pointToLineDistance(pt, turfBoundaryLine, { units: 'kilometers' }) * 1000;
-      const marginMeters = inside ? distMeters - activeRadius : -(distMeters + activeRadius);
-      const isValid = inside && distMeters >= activeRadius;
-      return { inside, distMeters, marginMeters, isValid };
-    }
-
-    function createPinIcon(index, isValid) {
-      return L.divIcon({
-        className: '',
-        html: `<div class="anchor-pin ${isValid ? 'valid' : 'invalid'}">${index}</div>`,
-        iconSize: [24, 24],
-        iconAnchor: [12, 12],
-        popupAnchor: [0, -14]
-      });
-    }
-
-    function formatMarginText(status) {
-      if (!status.inside) {
-        return `вне зоны на ${Math.round(status.distMeters)} м`;
-      }
-      const m = Math.round(status.marginMeters);
-      return m >= 0 ? `запас +${m} м` : `выход ${m} м`;
-    }
-
-    function buildPopupHtml(anchor, idx, status) {
-      const badgeColor = status.isValid ? '#10b981' : '#ef4444';
-      const badgeBg = status.isValid ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)';
-      const badgeText = status.isValid ? 'Внутри контура' : (status.inside ? 'Круг выходит за край' : 'Центр вне контура');
-      const transitLabel = anchor.type === 'metro' ? 'Метро (станция)' : anchor.type === 'cable' ? 'Канатная дорога (станция)' : (anchor.perHour
-        ? `Автобусный хаб · от ${anchor.perHour} рейсов/ч · маршрутов: ${anchor.routes}`
-        : 'Автобусный хаб');
-      const osmLink = anchor.osm
-        ? `<br/><a href="https://www.openstreetmap.org/node/${anchor.osm}" target="_blank" rel="noopener" style="color:#58a6ff;">Остановка в OpenStreetMap</a>`
-        : '';
-
-      return `
-        <div style="min-width:210px;font-family:'Inter',sans-serif;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
-            <span style="font-size:13px;font-weight:700;color:#e6edf3;">#${idx + 1} ${escapeHtml(anchor.name)}</span>
-          </div>
-          <div style="font-size:10.5px;color:#8b949e;margin-bottom:6px;">${transitLabel}</div>
-          <div style="display:inline-block;padding:2px 8px;border-radius:9999px;font-size:10.5px;font-weight:700;color:${badgeColor};background:${badgeBg};border:1px solid ${badgeColor}44;margin-bottom:8px;">
-            ${badgeText}
-          </div>
-          <div style="font-size:11.5px;color:#c9d1d9;line-height:1.5;font-variant-numeric:tabular-nums;">
-            Радиус: <b>${activeRadius} м</b><br/>
-            До границы: <b>${Math.round(status.distMeters)} м</b> (${formatMarginText(status)})<br/>
-            Координаты: <span style="color:#8b949e;">${anchor.lat.toFixed(5)}, ${anchor.lng.toFixed(5)}</span>${osmLink}
-          </div>
-          <button
-            type="button"
-            onclick="window.deleteAnchorById(${anchor.id})"
-            style="margin-top:10px;width:100%;padding:6px 10px;border-radius:8px;border:1px solid rgba(239,68,68,0.4);background:rgba(239,68,68,0.14);color:#fca5a5;font-size:11px;font-weight:600;cursor:pointer;"
-          >
-            Удалить точку
-          </button>
-        </div>
-      `;
-    }
-
     function escapeHtml(str) {
       return String(str)
         .replace(/&/g, '&amp;')
@@ -1187,453 +596,6 @@
 
     function fitToPolygon() {
       map.fitBounds(zonePolygon.getBounds(), { padding: window.innerWidth < 768 ? [10, 10] : [36, 36] });
-    }
-
-    // =========================================================================
-    // 4. Синхронизация маркеров и бокового списка
-    // =========================================================================
-    function syncAllAnchors() {
-      const aliveIds = new Set(anchors.map((a) => a.id));
-      for (const [id, layers] of anchorLayers.entries()) {
-        if (!aliveIds.has(id)) {
-          map.removeLayer(layers.marker);
-          map.removeLayer(layers.circle);
-          anchorLayers.delete(id);
-        }
-      }
-
-      let validCount = 0;
-
-      anchors.forEach((anchor, idx) => {
-        const status = validateAnchor(anchor);
-        if (status.isValid) validCount++;
-
-        const color = status.isValid ? '#10b981' : '#ef4444';
-        const dashArray = status.isValid ? null : '6, 6';
-
-        if (!anchorLayers.has(anchor.id)) {
-          const circle = L.circle([anchor.lat, anchor.lng], {
-            radius: activeRadius,
-            color: color,
-            weight: 2,
-            opacity: 0.9,
-            fillColor: color,
-            fillOpacity: 0.15,
-            dashArray: dashArray
-          }).addTo(map);
-
-          const marker = L.marker([anchor.lat, anchor.lng], {
-            draggable: true,
-            icon: createPinIcon(idx + 1, status.isValid)
-          }).addTo(map);
-
-          marker.bindPopup(buildPopupHtml(anchor, idx, status));
-
-          marker.on('drag', (e) => {
-            const pos = e.target.getLatLng();
-            anchor.lat = pos.lat;
-            anchor.lng = pos.lng;
-            circle.setLatLng(pos);
-
-            const liveStatus = validateAnchor(anchor);
-            const liveColor = liveStatus.isValid ? '#10b981' : '#ef4444';
-            circle.setStyle({
-              color: liveColor,
-              fillColor: liveColor,
-              dashArray: liveStatus.isValid ? null : '6, 6'
-            });
-            marker.setIcon(createPinIcon(anchors.indexOf(anchor) + 1, liveStatus.isValid));
-            updateSidebarItem(anchor.id, liveStatus);
-            updateSummaryBadge();
-          });
-
-          marker.on('dragend', () => {
-            delete anchor.osm;
-            delete anchor.routes;
-            delete anchor.perHour;
-            anchor.lat = Number(anchor.lat.toFixed(5));
-            anchor.lng = Number(anchor.lng.toFixed(5));
-            const endStatus = validateAnchor(anchor);
-            marker.setPopupContent(buildPopupHtml(anchor, anchors.indexOf(anchor), endStatus));
-            renderSidebar();
-          });
-
-          anchorLayers.set(anchor.id, { marker, circle });
-        } else {
-          const { marker, circle } = anchorLayers.get(anchor.id);
-          circle.setLatLng([anchor.lat, anchor.lng]);
-          circle.setRadius(activeRadius);
-          circle.setStyle({ color: color, fillColor: color, dashArray: dashArray });
-
-          marker.setLatLng([anchor.lat, anchor.lng]);
-          marker.setIcon(createPinIcon(idx + 1, status.isValid));
-          marker.setPopupContent(buildPopupHtml(anchor, idx, status));
-        }
-      });
-
-      renderSidebar();
-      updateSummaryBadge(validCount);
-    }
-
-    // Перекрытие кругов: считаем по сетке 40 м, сколько зон накрывает каждую клетку
-    function computeOverlap(radius) {
-      const cell = 40;
-      const kx = 111320 * Math.cos((41.73 * Math.PI) / 180);
-      const ky = 111132;
-      const n = Math.ceil(radius / cell) + 1;
-      const counts = new Map();
-      for (const a of anchors) {
-        const x = (a.lng - 44.8) * kx;
-        const y = (a.lat - 41.73) * ky;
-        const ci = Math.floor(x / cell);
-        const cj = Math.floor(y / cell);
-        for (let i = ci - n; i <= ci + n; i++) {
-          for (let j = cj - n; j <= cj + n; j++) {
-            if (Math.hypot((i + 0.5) * cell - x, (j + 0.5) * cell - y) > radius) continue;
-            const key = i * 100000 + j;
-            counts.set(key, (counts.get(key) || 0) + 1);
-          }
-        }
-      }
-      let shared = 0;
-      let max = 0;
-      for (const c of counts.values()) {
-        if (c > 1) shared++;
-        if (c > max) max = c;
-      }
-      return {
-        coveredKm2: (counts.size * cell * cell) / 1e6,
-        sharedPct: counts.size ? (shared / counts.size) * 100 : 0,
-        maxZones: max
-      };
-    }
-
-    // Нахлёст пар зон: доля площади одного круга, общая с соседом
-    function computePairs(radius) {
-      const neighbours = anchors.map(() => 0);
-      let maxPct = 0;
-      let over20 = 0;
-      for (let i = 0; i < anchors.length; i++) {
-        for (let j = i + 1; j < anchors.length; j++) {
-          const x = map.distance(anchors[i], anchors[j]) / radius;
-          if (x >= 2) continue;
-          const pct = (200 / Math.PI) * (Math.acos(x / 2) - (x / 2) * Math.sqrt(1 - (x * x) / 4));
-          if (pct > 0.5) {
-            neighbours[i]++;
-            neighbours[j]++;
-          }
-          if (pct > 20) over20++;
-          if (pct > maxPct) maxPct = pct;
-        }
-      }
-      return { maxPct, over20, crowded: neighbours.filter((c) => c >= 2).length };
-    }
-
-    function updateOverlapStats() {
-      const o = computeOverlap(activeRadius);
-      const p = computePairs(activeRadius);
-      document.getElementById('overlapStats').innerHTML =
-        `Перекрытие: <b style="color:#e6edf3;">${o.sharedPct.toFixed(0)}%</b> площади зон • ` +
-        `до ${o.maxZones} зон в одном месте • всего покрыто ${o.coveredKm2.toFixed(1)} км²<br/>` +
-        `Пар с нахлёстом больше 20%: <b style="color:${p.over20 ? '#fca5a5' : '#6ee7b7'};">${p.over20}</b> (максимум ${p.maxPct.toFixed(0)}%) • ` +
-        `зон с 2+ соседями: ${p.crowded}`;
-    }
-
-    function updateSummaryBadge(precomputedValid) {
-      updateOverlapStats();
-      const validCount = typeof precomputedValid === 'number'
-        ? precomputedValid
-        : anchors.filter((a) => validateAnchor(a).isValid).length;
-      const total = anchors.length;
-      const invalidCount = total - validCount;
-
-      const summaryEl = document.getElementById('statusSummary');
-      const invalidBadge = document.getElementById('invalidCountBadge');
-      document.getElementById('anchorCount').textContent = String(total);
-
-      summaryEl.textContent = `${validCount} / ${total} ОК`;
-      if (validCount === total && total > 0) {
-        summaryEl.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
-        invalidBadge.classList.add('hidden');
-      } else {
-        summaryEl.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-[#e6edf3] border border-white/15';
-        invalidBadge.textContent = `${invalidCount} вне`;
-        invalidBadge.classList.remove('hidden');
-      }
-    }
-
-    function updateSidebarItem(id, status) {
-      const badgeEl = document.getElementById(`anchor-margin-${id}`);
-      const dotEl = document.getElementById(`anchor-dot-${id}`);
-      if (!badgeEl || !dotEl) return;
-
-      badgeEl.textContent = formatMarginText(status);
-      badgeEl.className = status.isValid
-        ? 'text-[10.5px] font-semibold text-emerald-400 tabular-nums'
-        : 'text-[10.5px] font-semibold text-red-400 tabular-nums';
-      dotEl.className = status.isValid
-        ? 'w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center justify-center text-[10px] font-bold shrink-0'
-        : 'w-5 h-5 rounded-full bg-red-500/20 text-red-300 border border-red-500/40 flex items-center justify-center text-[10px] font-bold shrink-0';
-    }
-
-    function renderSidebar() {
-      const listEl = document.getElementById('anchorList');
-      listEl.innerHTML = '';
-
-      if (anchors.length === 0) {
-        listEl.innerHTML = '<div class="text-center text-xs text-[#8b949e] py-6">Нет якорных точек. Нажмите «Добавить точку».</div>';
-        return;
-      }
-
-      anchors.forEach((anchor, idx) => {
-        const status = validateAnchor(anchor);
-        const item = document.createElement('div');
-        item.className = 'group flex items-center gap-2 p-2 rounded-xl bg-[#0d1117] border border-white/10 hover:border-white/25 transition cursor-pointer';
-
-        item.innerHTML = `
-          <div id="anchor-dot-${anchor.id}" class="${status.isValid
-            ? 'w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-            : 'w-5 h-5 rounded-full bg-red-500/20 text-red-300 border border-red-500/40'} flex items-center justify-center text-[10px] font-bold shrink-0">
-            ${idx + 1}
-          </div>
-          <div class="flex-1 min-w-0">
-            <div class="text-[11.5px] font-semibold text-[#e6edf3] truncate">${escapeHtml(anchor.name)}</div>
-            <div id="anchor-margin-${anchor.id}" class="${status.isValid ? 'text-emerald-400' : 'text-red-400'} text-[10.5px] font-semibold tabular-nums">
-              ${formatMarginText(status)}
-            </div>
-          </div>
-          <button
-            type="button"
-            title="Удалить точку"
-            class="p-1 rounded-lg text-[#6e7681] hover:text-red-400 hover:bg-red-500/10 transition shrink-0"
-            aria-label="Удалить точку"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M18 6L6 18M6 6l12 12" />
-            </svg>
-          </button>
-        `;
-
-        item.addEventListener('click', (e) => {
-          if (e.target.closest('button')) {
-            e.stopPropagation();
-            window.deleteAnchorById(anchor.id);
-            return;
-          }
-          map.flyTo([anchor.lat, anchor.lng], Math.max(map.getZoom(), 14), { duration: 0.4 });
-          const layer = anchorLayers.get(anchor.id);
-          if (layer) layer.marker.openPopup();
-          if (window.innerWidth < 768) {
-            document.getElementById('sidebar').classList.add('-translate-x-full');
-          }
-        });
-
-        listEl.appendChild(item);
-      });
-    }
-
-    window.deleteAnchorById = function (id) {
-      anchors = anchors.filter((a) => a.id !== id);
-      syncAllAnchors();
-      showToast('Якорная точка удалена');
-    };
-
-    // =========================================================================
-    // 5. Редактирование полигона
-    // =========================================================================
-    function pushPolygonHistory() {
-      polygonHistory.push(polygonCoords.map((p) => [p[0], p[1]]));
-      if (polygonHistory.length > 40) polygonHistory.shift();
-      document.getElementById('undoPolyBtn').disabled = false;
-    }
-
-    function clearPolygonEditHandles() {
-      polygonEditLayer.clearLayers();
-    }
-
-    function renderPolygonEditHandles() {
-      clearPolygonEditHandles();
-      if (currentMode !== 'polygon') return;
-
-      const vertexIcon = L.divIcon({
-        className: '',
-        html: '<div class="vertex-handle"></div>',
-        iconSize: [14, 14],
-        iconAnchor: [7, 7]
-      });
-
-      const midpointIcon = L.divIcon({
-        className: '',
-        html: '<div class="midpoint-handle"></div>',
-        iconSize: [10, 10],
-        iconAnchor: [5, 5]
-      });
-
-      polygonCoords.forEach((coord, i) => {
-        const vMarker = L.marker(coord, {
-          draggable: true,
-          icon: vertexIcon,
-          zIndexOffset: 500
-        }).addTo(polygonEditLayer);
-
-        vMarker.on('dragstart', () => {
-          pushPolygonHistory();
-        });
-
-        vMarker.on('drag', (e) => {
-          const pos = e.target.getLatLng();
-          polygonCoords[i] = [pos.lat, pos.lng];
-          zonePolygon.setLatLngs(polygonCoords);
-          rebuildTurfGeometry();
-          syncAllAnchors();
-        });
-
-        vMarker.on('dragend', () => {
-          polygonCoords[i] = [
-            Number(polygonCoords[i][0].toFixed(5)),
-            Number(polygonCoords[i][1].toFixed(5))
-          ];
-          renderPolygonEditHandles();
-        });
-
-        const deleteVertex = () => {
-          if (polygonCoords.length <= 3) {
-            showToast('У полигона должно остаться минимум 3 вершины');
-            return;
-          }
-          pushPolygonHistory();
-          polygonCoords.splice(i, 1);
-          zonePolygon.setLatLngs(polygonCoords);
-          rebuildTurfGeometry();
-          syncAllAnchors();
-          renderPolygonEditHandles();
-          showToast(`Вершина #${i + 1} удалена`);
-        };
-
-        vMarker.on('contextmenu', (e) => {
-          L.DomEvent.preventDefault(e.originalEvent);
-          deleteVertex();
-        });
-
-        vMarker.on('click', (e) => {
-          if (e.originalEvent.shiftKey) {
-            deleteVertex();
-          }
-        });
-
-        const nextIdx = (i + 1) % polygonCoords.length;
-        const nextCoord = polygonCoords[nextIdx];
-        const midLat = (coord[0] + nextCoord[0]) / 2;
-        const midLng = (coord[1] + nextCoord[1]) / 2;
-
-        const mMarker = L.marker([midLat, midLng], {
-          draggable: true,
-          icon: midpointIcon,
-          zIndexOffset: 400
-        }).addTo(polygonEditLayer);
-
-        let inserted = false;
-        const insertVertexAt = (lat, lng) => {
-          if (inserted) return;
-          inserted = true;
-          pushPolygonHistory();
-          polygonCoords.splice(i + 1, 0, [Number(lat.toFixed(5)), Number(lng.toFixed(5))]);
-          zonePolygon.setLatLngs(polygonCoords);
-          rebuildTurfGeometry();
-          syncAllAnchors();
-          renderPolygonEditHandles();
-          showToast('Новая вершина добавлена');
-        };
-
-        mMarker.on('click', () => insertVertexAt(midLat, midLng));
-        mMarker.on('dragend', (e) => {
-          const pos = e.target.getLatLng();
-          insertVertexAt(pos.lat, pos.lng);
-        });
-      });
-    }
-
-    function setAppMode(mode) {
-      currentMode = mode;
-      const modeAnchorsBtn = document.getElementById('modeAnchorsBtn');
-      const modePolygonBtn = document.getElementById('modePolygonBtn');
-      const anchorControls = document.getElementById('anchorControls');
-      const polygonControls = document.getElementById('polygonControls');
-
-      if (mode === 'anchors') {
-        modeAnchorsBtn.className = 'py-1.5 px-2 rounded-lg text-[11.5px] font-semibold transition bg-[#ff4b2a] text-white shadow-md shadow-[#ff4b2a]/25';
-        modePolygonBtn.className = 'py-1.5 px-2 rounded-lg text-[11.5px] font-semibold transition text-[#8b949e] hover:text-[#e6edf3] hover:bg-white/5';
-        anchorControls.classList.remove('hidden');
-        polygonControls.classList.add('hidden');
-        clearPolygonEditHandles();
-        zonePolygon.setStyle({ weight: 2.5, dashArray: '6, 4' });
-      } else {
-        toggleAddMode(false);
-        modePolygonBtn.className = 'py-1.5 px-2 rounded-lg text-[11.5px] font-semibold transition bg-[#ff4b2a] text-white shadow-md shadow-[#ff4b2a]/25';
-        modeAnchorsBtn.className = 'py-1.5 px-2 rounded-lg text-[11.5px] font-semibold transition text-[#8b949e] hover:text-[#e6edf3] hover:bg-white/5';
-        anchorControls.classList.add('hidden');
-        polygonControls.classList.remove('hidden');
-        zonePolygon.setStyle({ weight: 3, dashArray: null });
-        renderPolygonEditHandles();
-      }
-    }
-
-    function toggleAddMode(forceState) {
-      isAddMode = typeof forceState === 'boolean' ? forceState : !isAddMode;
-      const addModeBtn = document.getElementById('addModeBtn');
-      const addHint = document.getElementById('addHint');
-      const mapEl = document.getElementById('map');
-
-      if (isAddMode) {
-        addModeBtn.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold border border-[#ff4b2a] bg-[#ff4b2a]/20 text-[#ff8a70] transition active:scale-[0.98]';
-        addHint.classList.remove('hidden');
-        mapEl.classList.add('map-add-mode');
-      } else {
-        addModeBtn.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold border border-white/10 bg-[#0d1117] text-[#e6edf3] hover:bg-white/10 transition active:scale-[0.98]';
-        addHint.classList.add('hidden');
-        mapEl.classList.remove('map-add-mode');
-      }
-    }
-
-    // Переключение между тремя готовыми наборами точек (32 / 60 / 90)
-    function applyAnchorPreset(presetKey) {
-      activePreset = presetKey;
-      let sourceList = PRESET_32;
-      let hintText = 'Базовый';
-
-      if (presetKey === '60') {
-        sourceList = [...PRESET_32, ...EXTRA_TO_60];
-        hintText = 'Сбалансированный';
-      } else if (presetKey === '90') {
-        sourceList = [...PRESET_32, ...EXTRA_TO_60, ...EXTRA_TO_90];
-        hintText = 'Максимум';
-      } else if (LOW_OVERLAP_SETS[presetKey]) {
-        sourceList = LOW_OVERLAP_SETS[presetKey];
-        hintText = presetKey === 'balance' ? 'Малый нахлёст' : 'Минимальный нахлёст';
-      }
-
-      // Старые маркеры привязаны к прежним объектам якорей — пересоздаём их
-      for (const { marker, circle } of anchorLayers.values()) {
-        map.removeLayer(marker);
-        map.removeLayer(circle);
-      }
-      anchorLayers.clear();
-
-      anchors = sourceList.map((a) => ({ ...a }));
-      nextAnchorId = anchors.reduce((max, a) => Math.max(max, a.id), 0) + 1;
-
-      const activeCls = 'py-1.5 rounded-lg text-[11px] font-semibold transition bg-[#ff4b2a] text-white shadow-md shadow-[#ff4b2a]/25';
-      const inactiveCls = 'py-1.5 rounded-lg text-[11px] font-semibold transition text-[#8b949e] hover:text-[#e6edf3] hover:bg-white/5';
-
-      document.getElementById('preset32Btn').className = presetKey === '32' ? activeCls : inactiveCls;
-      document.getElementById('preset60Btn').className = presetKey === '60' ? activeCls : inactiveCls;
-      document.getElementById('preset90Btn').className = presetKey === '90' ? activeCls : inactiveCls;
-      document.getElementById('presetBalanceBtn').className = presetKey === 'balance' ? activeCls : inactiveCls;
-      document.getElementById('presetStrictBtn').className = presetKey === 'strict' ? activeCls : inactiveCls;
-      document.getElementById('presetHintLabel').textContent = hintText;
-
-      syncAllAnchors();
-      if (appRole === 'judge') showToast(`Загружен набор: ${anchors.length} точек (${hintText})`);
     }
 
     // =========================================================================
@@ -1673,130 +635,15 @@
       return done;
     }
 
-    function buildPolygonGeoJson() {
-      const closedRingLngLat = [
-        ...polygonCoords.map(([lat, lng]) => [Number(lng.toFixed(5)), Number(lat.toFixed(5))]),
-        [Number(polygonCoords[0][1].toFixed(5)), Number(polygonCoords[0][0].toFixed(5))]
-      ];
-      return {
-        type: 'FeatureCollection',
-        features: [
-          {
-            type: 'Feature',
-            properties: {
-              name: 'Hide + Seek Тбилиси (Large)',
-              areaKm2: Number((turf.area(turfPolygon) / 1e6).toFixed(2)),
-              vertices: polygonCoords.length
-            },
-            geometry: {
-              type: 'Polygon',
-              coordinates: [closedRingLngLat]
-            }
-          }
-        ]
-      };
-    }
-
     // =========================================================================
     // 7. Привязка событий UI
     // =========================================================================
-    document.getElementById('modeAnchorsBtn').addEventListener('click', () => setAppMode('anchors'));
-    document.getElementById('modePolygonBtn').addEventListener('click', () => setAppMode('polygon'));
-    document.getElementById('preset32Btn').addEventListener('click', () => applyAnchorPreset('32'));
-    document.getElementById('preset60Btn').addEventListener('click', () => applyAnchorPreset('60'));
-    document.getElementById('preset90Btn').addEventListener('click', () => applyAnchorPreset('90'));
-    document.getElementById('presetBalanceBtn').addEventListener('click', () => applyAnchorPreset('balance'));
-    document.getElementById('presetStrictBtn').addEventListener('click', () => applyAnchorPreset('strict'));
-    document.getElementById('addModeBtn').addEventListener('click', () => toggleAddMode());
-    document.getElementById('fitBoundsBtn').addEventListener('click', () => fitToPolygon());
-
-    document.getElementById('zoomStartBtn').addEventListener('click', () => {
-      map.flyTo([startPoint.lat, startPoint.lng], Math.max(map.getZoom(), 13), { duration: 0.45 });
-      startMarker.openPopup();
-      if (window.innerWidth < 768) {
-        document.getElementById('sidebar').classList.add('-translate-x-full');
-      }
-    });
-
-    document.getElementById('removeInvalidBtn').addEventListener('click', () => {
-      const before = anchors.length;
-      anchors = anchors.filter((a) => validateAnchor(a).isValid);
-      const removed = before - anchors.length;
-      syncAllAnchors();
-      showToast(removed > 0 ? `Удалено точек вне контура: ${removed}` : 'Все точки уже внутри контура');
-    });
-
-    document.getElementById('undoPolyBtn').addEventListener('click', () => {
-      if (polygonHistory.length === 0) return;
-      polygonCoords = polygonHistory.pop();
-      document.getElementById('undoPolyBtn').disabled = polygonHistory.length === 0;
-      zonePolygon.setLatLngs(polygonCoords);
-      rebuildTurfGeometry();
-      syncAllAnchors();
-      renderPolygonEditHandles();
-      showToast('Последнее изменение полигона отменено');
-    });
-
-    document.getElementById('resetPolyBtn').addEventListener('click', () => {
-      pushPolygonHistory();
-      polygonCoords = ORIGINAL_POLYGON_LAT_LNG.map((p) => [p[0], p[1]]);
-      zonePolygon.setLatLngs(polygonCoords);
-      rebuildTurfGeometry();
-      syncAllAnchors();
-      renderPolygonEditHandles();
-      showToast('Полигон сброшен к исходным 46 вершинам');
-    });
-
-    document.getElementById('copyAnchorsBtn').addEventListener('click', () => {
-      const payload = anchors.map((a) => ({
-        name: a.name,
-        coords: [Number(a.lat.toFixed(5)), Number(a.lng.toFixed(5))],
-        valid: validateAnchor(a).isValid
-      }));
-      copyTextToClipboard(JSON.stringify(payload, null, 2), 'JSON якорных точек скопирован');
-    });
-
-    document.getElementById('copyPolyBtn').addEventListener('click', () => {
-      copyTextToClipboard(JSON.stringify(buildPolygonGeoJson(), null, 2), 'GeoJSON полигона скопирован');
-    });
-
-    document.getElementById('copyAllBtn').addEventListener('click', () => {
-      const payload = {
-        radiusMeters: activeRadius,
-        startPoint: [startPoint.lat, startPoint.lng],
-        polygonGeoJSON: buildPolygonGeoJson(),
-        anchors: anchors.map((a) => ({
-          name: a.name,
-          coords: [Number(a.lat.toFixed(5)), Number(a.lng.toFixed(5))],
-          valid: validateAnchor(a).isValid
-        }))
-      };
-      copyTextToClipboard(JSON.stringify(payload, null, 2), 'Полигон + старт + якоря скопированы');
-    });
-
     document.getElementById('mobileToggleBtn').addEventListener('click', () => {
       document.getElementById('sidebar').classList.remove('-translate-x-full');
     });
 
     document.getElementById('closeMobileBtn').addEventListener('click', () => {
       document.getElementById('sidebar').classList.add('-translate-x-full');
-    });
-
-    map.on('click', (e) => {
-      if (!isAddMode || currentMode !== 'anchors') return;
-      const newAnchor = {
-        id: nextAnchorId++,
-        type: 'bus',
-        name: `А: Новый узел #${anchors.length + 1}`,
-        lat: Number(e.latlng.lat.toFixed(5)),
-        lng: Number(e.latlng.lng.toFixed(5))
-      };
-      anchors.push(newAnchor);
-      syncAllAnchors();
-
-      const layer = anchorLayers.get(newAnchor.id);
-      if (layer) layer.marker.openPopup();
-      showToast('Якорная точка добавлена');
     });
 
     // Русло Куры по течению (OpenStreetMap), для вопроса о береге
@@ -2461,7 +1308,6 @@
     const toXY = ([lat, lng]) => [(lng - 44.8) * GEO_KX, (lat - 41.73) * GEO_KY];
     const toLngLat = ([x, y]) => [44.8 + x / GEO_KX, 41.73 + y / GEO_KY];
     const BIG_BOX = [[-60000, -60000], [60000, -60000], [60000, 60000], [-60000, 60000]];
-    const METRO_STATIONS = PRESET_32.filter((a) => a.type === 'metro');
 
     const ringToFeature = (ring) => turf.polygon([[...ring, ring[0]].map(toLngLat)]);
 
@@ -2874,7 +1720,7 @@
     const radarRadii = () => (isZone() ? [...ZONE_RADAR, ...RADAR_RADII] : RADAR_RADII);
     const thermoDists = () => (isZone() ? [...ZONE_THERMO, ...THERMO_DISTS] : THERMO_DISTS);
 
-    let appRole = 'judge';
+    let appRole = 'seeker';
     let armedAction = null; // кнопка, ждущая второго нажатия
     let popupChangedAt = -1000;
     const newSeek = () => ({
@@ -5059,13 +3905,7 @@
         btn.className = `py-2 px-1 rounded-lg text-xs font-semibold transition ${on ? 'bg-[#ff4b2a] text-white' : 'text-[#8b949e] hover:text-[#e6edf3] hover:bg-white/5'}`;
         btn.setAttribute('aria-pressed', String(on));
       });
-      toggleAddMode(false);
-      setAppMode('anchors');
       map.closePopup();
-      for (const { marker, circle } of anchorLayers.values()) {
-        [circle, marker].forEach((layer) => (role !== 'judge' ? map.removeLayer(layer) : layer.addTo(map)));
-      }
-      zonePolygon.setStyle({ fillOpacity: role === 'judge' ? 0.08 : 0 });
       if (role === 'sim') renderSimPanel();
       if (seeker) {
         seekLayer.addTo(map);
@@ -5517,9 +4357,7 @@
       setTimeout(syncGames, 3000);
       rebuildTurfGeometry();
       fitToPolygon();
-      // Старый режим судьи (якорные точки и зоны) снят 21.12.2026, лежит в archive/zones-editor.html
-      appRole = 'seeker';
-      applyAnchorPreset('balance');
+      // Старый режим судьи (якорные точки, зоны, редактор контура) удалён 21.12.2026, лежит в archive/zones-editor.html
       loadSeek();
       setRole(appRole);
       setTimeout(() => map.invalidateSize(), 200);

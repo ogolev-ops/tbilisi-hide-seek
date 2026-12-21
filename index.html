@@ -312,7 +312,7 @@
     <!-- Переключатель режимов и карточка СТАРТ -->
     <div class="px-4 pt-3 pb-3 border-b border-white/10 space-y-2.5 shrink-0">
       <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0d1117] border border-white/10" role="group" aria-label="Режим">
-        <button id="roleJudgeBtn" type="button">Судья</button>
+        <button id="roleJudgeBtn" type="button" disabled title="Переделывается под прятки в зоне. Старый режим с точками и зонами — в archive/zones-editor.html" class="py-2 px-1 rounded-lg text-xs font-semibold text-[#6e7681] cursor-not-allowed">Судья</button>
         <button id="roleSeekerBtn" type="button">Ищущие</button>
         <button type="button" disabled title="Этот режим ещё в работе" class="py-2 px-1 rounded-lg text-xs font-semibold text-[#6e7681] cursor-not-allowed">Прячущийся</button>
       </div>
@@ -4871,7 +4871,7 @@
       document.body.dataset.role = role;
       storageSet(ROLE_STORE_KEY, role);
       const seeker = role === 'seeker';
-      [['roleJudgeBtn', !seeker], ['roleSeekerBtn', seeker]].forEach(([id, on]) => {
+      [['roleSeekerBtn', seeker]].forEach(([id, on]) => {
         const btn = document.getElementById(id);
         btn.className = `py-2 px-1 rounded-lg text-xs font-semibold transition ${on ? 'bg-[#ff4b2a] text-white' : 'text-[#8b949e] hover:text-[#e6edf3] hover:bg-white/5'}`;
         btn.setAttribute('aria-pressed', String(on));
@@ -4931,8 +4931,8 @@
       setTimeout(syncGames, 3000);
       rebuildTurfGeometry();
       fitToPolygon();
-      const wanted = location.hash.replace('#', '') || storageGet(ROLE_STORE_KEY);
-      appRole = wanted === 'seeker' ? 'seeker' : 'judge';
+      // Старый режим судьи (якорные точки и зоны) снят 21.12.2026, лежит в archive/zones-editor.html
+      appRole = 'seeker';
       applyAnchorPreset('balance');
       loadSeek();
       setRole(appRole);

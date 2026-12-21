@@ -3077,7 +3077,21 @@
     const LETTERS = 'АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ';
 
     const cardsOn = () => (seek.game && seek.game.cards) || null;
-    const curseIs = (id) => Boolean(gameOn() && seek.game.curse && seek.game.curse.id === id);
+    // Проклятий может действовать сколько угодно одновременно, но одно и то же — один раз.
+    // Партии до 21.12.2026 хранили одно проклятие в game.curse: переносим его в список
+    function activeCurses() {
+      const game = seek.game;
+      if (!game) return [];
+      if (!Array.isArray(game.curses)) {
+        game.curses = game.curse ? [game.curse] : [];
+        delete game.curse;
+      }
+      return game.curses;
+    }
+    const curseOf = (id) => activeCurses().find((c) => c.id === id) || null;
+    const curseIs = (id) => Boolean(gameOn() && curseOf(id));
+    // Кнопкам проклятия добавляется его номер, чтобы при нескольких проклятиях было понятно, к какому кнопка
+    const tagCurse = (html, id) => html.replace(/data-seek="(\w+)"(?! data-value)/g, `data-seek="$1" data-value="${id}"`);
     const rollDie = () => 1 + Math.floor(Math.random() * 6);
     const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
     const secretDistance = (p) => planar(p, [secretStop()[1], secretStop()[2]]);
@@ -3128,7 +3142,11 @@
     // он иначе копил бы их и выбрасывал проклятия. Платится бонус по min
     const worthOf = (id) => CARDS[id].worth || CARDS[id].min;
     // Проклятия прячущийся ценит выше бонусов: их надо успеть сыграть
-    const appeal = (id) => worthOf(id) + (CARDS[id].curse ? 6 : 0);
+    // Проклятия, которые играются только пока ищущие далеко: «Тролль» от 1,5 км, «Дверь» от 1,5 км (рядом ходят пешком), «Только метро» от 2,5 км
+    const FAR_CURSES = { troll: 1500, door: 1500, metro: 2500 };
+    // Когда ищущие уже рядом, такая карта почти мёртвая: её сбрасывают первой и не берут вместо бонуса
+    const deadCurse = (id) => Boolean(FAR_CURSES[id] && seek.game && seek.game.at && seek.game.zone && secretDistance(seek.game.at) < FAR_CURSES[id]);
+    const appeal = (id) => (deadCurse(id) ? 2 : worthOf(id) + (CARDS[id].curse ? 6 : 0));
     const dropCard = (id) => {
       const { hand } = cardsOn();
       hand.splice(hand.indexOf(id), 1);
@@ -3215,13 +3233,13 @@
       trail = trail.filter((p) => me.at - p.at < 180000);
       const old = trail.find((p) => me.at - p.at > 45000);
       trail.push(me);
-      if (!old || me.acc > 80 || game.curse || game.pausedAt || !game.cards.hand.includes('uturn')) return;
+      if (!old || me.acc > 80 || curseIs('uturn') || game.pausedAt || !game.cards.hand.includes('uturn')) return;
       const moved = planar(old.pos, me.pos);
       const speed = (moved / ((me.at - old.at) / 1000)) * 3.6;
       if (moved < 400 || speed < 12 || secretDistance(me.pos) - secretDistance(old.pos) < 250) return;
       syncClock();
       dropCard('uturn');
-      game.curse = { id: 'uturn' };
+      activeCurses().push({ id: 'uturn' });
       noteCard('uturn', 'Выйдите на следующей остановке. Дальше можно ехать любым другим рейсом. Значит, вы удалялись от прячущегося.');
       if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
       saveSeek();
@@ -3252,10 +3270,10 @@
       if (!isReal() || !gameOn() || appRole !== 'seeker' || pointerDown) return;
       syncClock();
       if (checkPending()) return;
-      const hadCurse = seek.game.curse;
+      const hadCurses = activeCurses().length;
       tickCurse();
       saveSeek();
-      if (hadCurse && !seek.game.curse) {
+      if (activeCurses().length < hadCurses) {
         renderSeeker();
         return;
       }
@@ -3282,11 +3300,12 @@
 
     const ruleBtn = 'w-full py-2.5 px-2 rounded-lg text-sm font-bold bg-rose-500 hover:bg-rose-400 disabled:opacity-40 disabled:cursor-not-allowed text-white transition';
     const curseBtn = (action, label, off = false) => `<button type="button" data-seek="${action}" ${off ? 'disabled' : ''} class="${ruleBtn}">${label}</button>`;
-    function realCurseBody(curse) {
+    const realCurseBody = (curse) => tagCurse(realCurseInner(curse), curse.id);
+    function realCurseInner(curse) {
       const { clock } = seek.game;
       const wait = Math.max(0, (curse.next || 0) - clock);
       const note = (text) => `<p class="text-xs leading-snug text-rose-100">${escapeHtml(text)}</p>`;
-      const skip = `<button type="button" data-seek="skip" class="w-full py-1.5 text-xs text-rose-200 underline">${armedAction === 'skip' ? `Точно? Прячущийся получит ${SKIP_MIN} минут` : `Не получается: +${SKIP_MIN} мин прячущемуся`}</button>`;
+      const skip = `<button type="button" data-seek="skip" class="w-full py-1.5 text-xs text-rose-200 underline">${armedAction === `skip-${curse.id}` ? `Точно? Прячущийся получит ${SKIP_MIN} минут` : `Не получается: +${SKIP_MIN} мин прячущемуся`}</button>`;
       if (curse.id === 'uturn') return note('Выйдите на следующей остановке и пересядьте.') + curseBtn('done', 'Вышел') + skip;
       if (curse.id === 'metro') return note(`Из транспорта только метро, пешком можно. Едете в автобусе — выйдите на следующей остановке. Ещё ${fmtMin(curse.until - clock)}.`) + skip;
       if (curse.id === 'right') return note(`Пешком на перекрёстках поворачивайте только направо. В тупике можно развернуться. Ещё ${fmtMin(curse.until - clock)}.`) + skip;
@@ -3308,7 +3327,7 @@
     }
     function handleReal(action, value) {
       const { game } = seek;
-      const { curse } = game;
+      const curse = curseOf(value) || activeCurses()[0];
       if (action === 'pause') {
         if (game.pausedAt) {
           game.startedAt += Date.now() - game.pausedAt;
@@ -3322,13 +3341,13 @@
       } else if (!curse) {
         return;
       } else if (action === 'skip') {
-        if (!confirmTwice('skip')) return;
+        if (!confirmTwice(`skip-${curse.id}`)) return;
         game.extra += SKIP_MIN;
-        endCurse(`Пропущено: +${SKIP_MIN} мин прячущемуся.`);
+        endCurse(curse.id, `Пропущено: +${SKIP_MIN} мин прячущемуся.`);
       } else if (action === 'done') {
         if (curse.id === 'agent' && (curse.since === undefined || game.clock < curse.since + 5)) return;
         if (curse.id === 'lemon' || curse.id === 'egg') game.carry.push(curse.id);
-        endCurse('Выполнено, проклятие снято.');
+        endCurse(curse.id, 'Выполнено, проклятие снято.');
         showToast('Проклятие снято');
       } else if (action === 'goplace') {
         seek.follow = false;
@@ -3783,7 +3802,7 @@
       const cards = game.cards;
       const spare = cards.hand.length - 1;
       const cast = (curse, text) => {
-        if (curse) game.curse = { id, ...curse };
+        if (curse) activeCurses().push({ id, ...curse });
         noteCard(id, text);
         return true;
       };
@@ -3793,7 +3812,7 @@
         return cast({}, CARDS.troll.text);
       }
       if (id === 'door' || id === 'hangman') {
-        if (spare < 2) return false;
+        if (spare < 2 || (id === 'door' && deadCurse(id))) return false;
         dropCard(id);
         dropWorst(2);
         return cast(id === 'door' ? { until: game.clock + 60 } : { word: Math.floor(Math.random() * HANGMAN_WORDS.length), tried: '' }, CARDS[id].text);
@@ -3912,21 +3931,24 @@
           noteCard('swap2', CARDS.swap2.text, false);
         } else break;
       }
-      // Пока действует одно мешающее проклятие, второе сыграть нельзя
-      if (!game.curse) {
-        const ready = shuffled([...new Set(cards.hand)].filter((id) => CARDS[id].curse && id !== 'uturn'));
-        ready.some(castCurse);
-      }
+      // Проклятия играются подряд, сколько позволяет рука; уже действующее второй раз не играется.
+      // Сначала те, что скоро станут мёртвыми (только пока ищущие далеко), потом остальные вперемешку
+      const ready = shuffled([...new Set(cards.hand)].filter((id) => CARDS[id].curse && id !== 'uturn'));
+      ready.sort((a, b) => Number(Boolean(FAR_CURSES[b])) - Number(Boolean(FAR_CURSES[a])));
+      ready.forEach((id) => { if (cards.hand.includes(id) && !curseOf(id)) castCurse(id); });
       if (cards.hand.length > cards.limit) dropWorst(cards.hand.length - cards.limit);
     }
 
-    function endCurse(text) {
-      noteCard(seek.game.curse.id, text, false);
-      seek.game.curse = null;
+    function endCurse(id, text) {
+      const list = activeCurses();
+      const i = list.findIndex((c) => c.id === id);
+      if (i < 0) return;
+      list.splice(i, 1);
+      noteCard(id, text, false);
     }
     function tickCurse() {
       const { game } = seek;
-      if (game.curse && game.curse.until && game.clock >= game.curse.until) endCurse('Проклятие закончилось.');
+      activeCurses().filter((c) => c.until && game.clock >= c.until).forEach((c) => endCurse(c.id, 'Проклятие закончилось.'));
     }
 
     // ----- Дорога. Возвращает false, если по пути высадили картой «Разворот»
@@ -3944,7 +3966,7 @@
         return true;
       }
       const transit = byTransit(game.at, seek.pin);
-      if (transit && game.cards && !game.curse && game.cards.hand.includes('uturn')) {
+      if (transit && game.cards && game.cards.hand.includes('uturn')) {
         const here = secretDistance(game.at);
         const [a, b] = [game.at, seek.pin];
         const third = [a[0] + (b[0] - a[0]) * 0.3, a[1] + (b[1] - a[1]) * 0.3];
@@ -3967,7 +3989,7 @@
           rolls.push(sum);
           if (sum >= 7) break;
           wait += 10;
-          if (game.clock + wait >= game.curse.until) break;
+          if (game.clock + wait >= curseOf('door').until) break;
         }
         game.clock += wait;
         noteCard('door', `Посадка, кубики: ${rolls.join(', ')}. ${wait ? `Потеряно ${wait} мин.` : 'Прошли сразу.'}`, wait > 0);
@@ -3992,13 +4014,17 @@
       const [s, a, b] = [toXY([lat, lng]), toXY(from), toXY(to)];
       const end = Math.hypot(s[0] - b[0], s[1] - b[1]);
       let miss = 1 - (end <= 40 ? 0.5 : end <= 80 ? 0.2 : 0);
+      let path = null;
       if (walked) {
         const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
         const t = Math.max(0, Math.min(1, ((s[0] - a[0]) * dx + (s[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-        const path = Math.hypot(s[0] - a[0] - t * dx, s[1] - a[1] - t * dy);
+        path = Math.hypot(s[0] - a[0] - t * dx, s[1] - a[1] - t * dy);
         miss *= 1 - (path <= 20 ? 0.4 : path <= 40 ? 0.15 : 0);
       }
-      return Math.random() > miss;
+      const seen = Math.random() > miss;
+      // Для разбора: с какого расстояния заметили (от точки остановки и от пешего пути)
+      if (seen) seek.game.spotAt = { stop: Math.round(end), path: path === null ? null : Math.round(path) };
+      return seen;
     }
 
     // Вопрос к карте: дорога, вето или подмена, ответ, карты прячущегося
@@ -4043,7 +4069,7 @@
       const { game } = seek;
       let question = asked;
       const cards = cardsOn();
-      if (curseIs('troll')) endCurse('Вопрос у моста задан, проклятие снято.');
+      if (curseIs('troll')) endCurse('troll', 'Вопрос у моста задан, проклятие снято.');
       // «Выжатый мозг»: запреты скрыты. Запрещённый вопрос остаётся без ответа, считается заданным, а карты прячущийся берёт
       const banned = Boolean(cards && cards.bans.some((b) => sameQuestion(b, question)));
       const reply = cards && !banned ? respondTo(question) : null;
@@ -4083,7 +4109,8 @@
       const away = planning ? '' : placeBlock();
       if (away) return away;
       if (!cards || !gameOn()) return '';
-      if (['agent', 'hangman', 'tumble', 'car', 'bird', 'cairn', 'lemon', 'egg', 'uturn'].some(curseIs)) return `Сначала снимите проклятие «${CARDS[seek.game.curse.id].name}».`;
+      const blocking = ['agent', 'hangman', 'tumble', 'car', 'bird', 'cairn', 'lemon', 'egg', 'uturn'].filter(curseIs);
+      if (blocking.length) return `Сначала снимите ${blocking.length > 1 ? 'проклятия' : 'проклятие'} ${blocking.map((id) => `«${CARDS[id].name}»`).join(', ').replace(/, ([^,]*)$/, ' и $1')}.`;
       if ((seek.game.hold || 0) > seek.game.clock) return `После «Виселицы» спрашивать можно через ${seek.game.hold - seek.game.clock} мин.`;
       if (cards.urban) {
         const metro = nearestMetro(seek.pin);
@@ -4103,9 +4130,8 @@
     }
 
     // ----- Проклятия на экране
-    function curseBox() {
-      const { curse } = seek.game;
-      if (!curse) return '';
+    const curseBox = () => (gameOn() ? activeCurses().map((curse) => tagCurse(oneCurseBox(curse), curse.id)).join('') : '');
+    function oneCurseBox(curse) {
       const card = CARDS[curse.id];
       const frame = (inner) => `<div class="space-y-1.5 rounded-lg border border-rose-400/50 bg-[#3b1220] p-2"><p class="text-xs font-bold text-rose-200">Проклятие: ${escapeHtml(card.name)}</p>${inner}</div>`;
       if (isReal() && curse.id !== 'hangman') return frame(realCurseBody(curse));
@@ -4134,31 +4160,31 @@
 
     function handleCurse(action, value) {
       const { game } = seek;
-      const { curse } = game;
+      const curse = curseOf({ visit: 'agent', roll: 'tumble', letter: 'hangman', bridge: 'troll' }[action]);
       if (!curse) return;
       if (action === 'visit' && curse.id === 'agent') {
         game.clock += tripMinutes(game.at, curse.place) + 5;
         game.at = curse.place;
         seek.pin = curse.place;
-        endCurse('Вы побывали на месте, проклятие снято.');
+        endCurse('agent', 'Вы побывали на месте, проклятие снято.');
         showToast('Побывали на месте, можно спрашивать');
       } else if (action === 'roll' && curse.id === 'tumble' && game.clock >= (curse.next || 0)) {
         const die = rollDie();
         curse.rolls.push(die);
         if (game.real) curse.next = game.clock + TUMBLE_MIN;
         else game.clock += TUMBLE_MIN;
-        if (die >= 5) endCurse(`Выпало ${die}, проклятие снято. Бросков: ${curse.rolls.length}.`);
+        if (die >= 5) endCurse('tumble', `Выпало ${die}, проклятие снято. Бросков: ${curse.rolls.length}.`);
         showToast(die >= 5 ? `Выпало ${die}! Можно спрашивать` : `Выпало ${die}, нужно 5 или 6`);
       } else if (action === 'letter' && curse.id === 'hangman' && !curse.tried.includes(value)) {
         curse.tried += value;
         const word = HANGMAN_WORDS[curse.word];
         if ([...word].every((l) => curse.tried.includes(l))) {
-          endCurse(`Слово «${word}» отгадано, проклятие снято.`);
+          endCurse('hangman', `Слово «${word}» отгадано, проклятие снято.`);
           showToast(`Верно: ${word}`);
         } else if ([...curse.tried].filter((l) => !word.includes(l)).length >= HANGMAN_LIVES) {
           if (game.real) game.hold = game.clock + 10;
           else game.clock += 10;
-          endCurse(`Не отгадали «${word}», потеряно 10 мин. Проклятие снято.`);
+          endCurse('hangman', `Не отгадали «${word}», потеряно 10 мин. Проклятие снято.`);
           showToast(game.real ? `Было слово ${word}. Спрашивать нельзя 10 минут` : `Было слово ${word}. Плюс 10 минут к вашему времени`);
         }
       } else if (action === 'bridge' && curse.id === 'troll') {
@@ -4344,6 +4370,11 @@
       const { stops, emptiedBy } = remainingStops();
       const alive = aliveQuarters(stops);
       drawSeekerMap(computeArea(alive), stops, alive);
+      // Для разбора: когда началась концовка — область меньше 1 км² (время на часах, вопросов и проверок к этому моменту)
+      if (isZone() && gameOn() && !seek.game.small && zoneArea(stops.length) < 1) {
+        seek.game.small = { clock: seek.game.clock, questions: seek.questions.length, searches: seek.game.searches.length };
+        saveSeek();
+      }
 
       const zone = isZone();
       const km2 = (n) => `${zoneArea(n).toFixed(zoneArea(n) < 10 ? 2 : 0).replace('.', ',')} км²`;
@@ -4442,7 +4473,7 @@
       if (curseIs('troll')) {
         BRIDGES.forEach((b) => L.circleMarker(b, { radius: 5, interactive: false, color: '#fda4af', weight: 2, fillColor: '#3b1220', fillOpacity: 1 }).addTo(seekLayer));
       }
-      if (curseIs('agent')) drawPlace('Вам сюда', ...seek.game.curse.place);
+      if (curseIs('agent')) drawPlace('Вам сюда', ...curseOf('agent').place);
       if (question.type === 'landmark') drawPlace(LANDMARKS[question.lm].name, ...LANDMARKS[question.lm].pos);
       if (question.type === 'places') PLACE_SETS[question.set].places.forEach((place) => drawPlace(...place));
       // Что проверяет вопрос: жёлтым — территория ответа «да», у «Что ближе?» — границы между местами
@@ -4754,7 +4785,7 @@
 
     function handleSeekAction(action, value) {
       syncClock();
-      if (armedAction !== action && !(action === 'lost' && armedAction === `lost-${value}`)) armedAction = null;
+      if (armedAction !== action && !(['lost', 'skip'].includes(action) && armedAction === `${action}-${value}`)) armedAction = null;
       if (['pause', 'lost', 'skip', 'done', 'goplace', 'arrive', 'door'].includes(action)) {
         if (gameOn() && isReal()) handleReal(action, value);
         saveSeek();

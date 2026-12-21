@@ -3239,27 +3239,36 @@
         setPin(me.pos);
       } else if (waited) renderSeeker();
     }
-    // Живая игра против карты, прятки в зоне: прячущегося можно заметить, проходя мимо, как на экране для пешего пути.
-    // Вошли в 40 м от укрытия — 15%, в 20 м — ещё 40%. Снова бросается, только если отойти дальше 80 м. В транспорте не видно
+    // Живая игра против карты, прятки в зоне: «заметили» по GPS. Чем ближе к укрытию, тем вероятнее:
+    // пешком 5 м и ближе — 100%, дальше спадает до 10% на 40 м (20 м — около половины);
+    // в транспорте (быстрее 4 м/с) — 100% на 2 м, 10% на 10 м, дальше не видно.
+    // Шанс копится за подход: важна самая близкая точка, а не то, как часто приходит GPS. Сброс — если отойти дальше 80 м
+    const SPOT_WALK = [5, 40];
+    const SPOT_RIDE = [2, 10];
+    function spotChance(dist, riding) {
+      const [near, far] = riding ? SPOT_RIDE : SPOT_WALK;
+      if (dist <= near) return 1;
+      if (dist > far) return 0;
+      return 0.1 + 0.9 * ((far - dist) / (far - near)) ** 1.5;
+    }
     function checkSpotGps(speed) {
       const { game } = seek;
-      if (!isZone() || game.pausedAt || !me || me.acc > 25 || (speed && speed > 4)) return false;
+      if (!isZone() || game.pausedAt || !me || me.acc > 25) return false;
       const dist = secretDistance(me.pos);
       if (dist > 80) {
-        game.spotRing = 0;
+        game.spotQ = 0;
         return false;
       }
-      const ring = dist <= 20 ? 2 : dist <= 40 ? 1 : 0;
-      let seen = false;
-      while ((game.spotRing || 0) < ring) {
-        game.spotRing = (game.spotRing || 0) + 1;
-        if (Math.random() < (game.spotRing === 1 ? 0.15 : 0.4)) seen = true;
-      }
+      const chance = spotChance(dist, Boolean(speed && speed > 4));
+      const had = game.spotQ || 0;
+      if (chance <= had) return false;
+      game.spotQ = chance;
+      const seen = Math.random() < (chance - had) / (1 - had);
       saveSeek();
       if (!seen) return false;
       syncClock();
       game.spotted = true;
-      game.spotAt = { gps: Math.round(dist), acc: Math.round(me.acc) };
+      game.spotAt = { gps: Math.round(dist), acc: Math.round(me.acc), riding: Boolean(speed && speed > 4) };
       if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
       finishGame('found');
       showToast('Заметили его! Он рядом с вами');

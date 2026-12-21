@@ -4298,7 +4298,7 @@
       return aliveCache.area;
     }
     // Живые кварталы, разрезанные ответами. У автобусного вопроса своей территории нет: он гасит остановки и пустые кварталы
-    function computeArea(alive, stops) {
+    function computeArea(alive) {
       let area = aliveArea(alive);
       for (const q of seek.questions) {
         const type = QUESTION_TYPES[q.type];
@@ -4309,39 +4309,14 @@
         else if (region) area = turf.difference(area, region);
       }
       if (isZone() && seek.game) seek.game.searches.forEach((p) => { if (area) area = turf.difference(area, circleRegion(p, searchRadius())); });
-      return isZone() && stops ? dropEmptyParts(area, stops) : area;
-    }
-    // Укрытие всегда стоит в точке сетки 50 м. Тонкие куски области, куда не попало ни одной точки, рисовать незачем:
-    // иначе на карте видна область, а подсказка «ответ уже известен» её не учитывает
-    function dropEmptyParts(area, stops) {
-      if (!area || area.geometry.type !== 'MultiPolygon' || !stops.length || stops.length > 3000) return area;
-      const parts = area.geometry.coordinates.map((c) => turf.polygon(c));
-      const used = new Set();
-      const loose = [];
-      stops.forEach((s) => {
-        const pt = turf.point([s[2], s[1]]);
-        const i = parts.findIndex((f) => turf.booleanPointInPolygon(pt, f));
-        if (i >= 0) used.add(i); else loose.push(pt);
-      });
-      // Точки на самой границе куска: относим к ближайшему куску
-      loose.slice(0, 300).forEach((pt) => {
-        let best = -1, bestD = Infinity;
-        parts.forEach((f, i) => {
-          const d = turf.pointToLineDistance(pt, turf.lineString(f.geometry.coordinates[0]), { units: 'meters' });
-          if (d < bestD) { bestD = d; best = i; }
-        });
-        if (best >= 0 && bestD <= 60) used.add(best);
-      });
-      if (!used.size || used.size === parts.length) return area;
-      const kept = [...used].sort((a, b) => a - b).map((i) => area.geometry.coordinates[i]);
-      return turf.multiPolygon(kept);
+      return area;
     }
 
     function renderSeeker() {
       if (appRole !== 'seeker' || !turfPolygon) return;
       const { stops, emptiedBy } = remainingStops();
       const alive = aliveQuarters(stops);
-      drawSeekerMap(computeArea(alive, stops), stops, alive);
+      drawSeekerMap(computeArea(alive), stops, alive);
 
       const zone = isZone();
       const km2 = (n) => `${zoneArea(n).toFixed(zoneArea(n) < 10 ? 2 : 0).replace('.', ',')} км²`;

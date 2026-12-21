@@ -49,8 +49,9 @@
     }
 
     /* Режимы: судья видит точки, ищущие — только вопросы и остаток карты */
-    body[data-role="seeker"] .judge-only { display: none !important; }
+    body:not([data-role="judge"]) .judge-only { display: none !important; }
     body:not([data-role="seeker"]) .seeker-only { display: none !important; }
+    body:not([data-role="sim"]) .sim-only { display: none !important; }
 
     .leaflet-tooltip.quarter-label {
       display: none;
@@ -312,7 +313,7 @@
     <!-- Переключатель режимов и карточка СТАРТ -->
     <div class="px-4 pt-3 pb-3 border-b border-white/10 space-y-2.5 shrink-0">
       <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0d1117] border border-white/10" role="group" aria-label="Режим">
-        <button id="roleJudgeBtn" type="button" disabled title="Переделывается под прятки в зоне. Старый режим с точками и зонами — в archive/zones-editor.html" class="py-2 px-1 rounded-lg text-xs font-semibold text-[#6e7681] cursor-not-allowed">Судья</button>
+        <button id="roleSimBtn" type="button">Симуляции</button>
         <button id="roleSeekerBtn" type="button">Ищущие</button>
         <button type="button" disabled title="Этот режим ещё в работе" class="py-2 px-1 rounded-lg text-xs font-semibold text-[#6e7681] cursor-not-allowed">Прячущийся</button>
       </div>
@@ -356,6 +357,9 @@
         Старт у метро «Вокзальная площадь» • Единый радиус для всех якорей • Привязка к названному в начале раунда
       </p>
     </div>
+
+    <!-- Вкладка «Симуляции»: вы против ботов -->
+    <div id="simPanel" class="sim-only flex-1 min-h-0 overflow-y-auto custom-scroll p-4 space-y-4"></div>
 
     <!-- Режим «Ищущие» -->
     <div id="seekerPanel" class="seeker-only flex-1 min-h-0 overflow-y-auto custom-scroll p-4 space-y-4">
@@ -5050,7 +5054,7 @@
       document.body.dataset.role = role;
       storageSet(ROLE_STORE_KEY, role);
       const seeker = role === 'seeker';
-      [['roleSeekerBtn', seeker]].forEach(([id, on]) => {
+      [['roleSeekerBtn', seeker], ['roleSimBtn', role === 'sim']].forEach(([id, on]) => {
         const btn = document.getElementById(id);
         btn.className = `py-2 px-1 rounded-lg text-xs font-semibold transition ${on ? 'bg-[#ff4b2a] text-white' : 'text-[#8b949e] hover:text-[#e6edf3] hover:bg-white/5'}`;
         btn.setAttribute('aria-pressed', String(on));
@@ -5059,9 +5063,10 @@
       setAppMode('anchors');
       map.closePopup();
       for (const { marker, circle } of anchorLayers.values()) {
-        [circle, marker].forEach((layer) => (seeker ? map.removeLayer(layer) : layer.addTo(map)));
+        [circle, marker].forEach((layer) => (role !== 'judge' ? map.removeLayer(layer) : layer.addTo(map)));
       }
-      zonePolygon.setStyle({ fillOpacity: seeker ? 0 : 0.08 });
+      zonePolygon.setStyle({ fillOpacity: role === 'judge' ? 0.08 : 0 });
+      if (role === 'sim') renderSimPanel();
       if (seeker) {
         seekLayer.addTo(map);
         pinMarker.addTo(map);
@@ -5082,7 +5087,13 @@
       saveSeek();
       renderSeeker();
     });
-    document.getElementById('roleJudgeBtn').addEventListener('click', () => setRole('judge'));
+    document.getElementById('roleSimBtn').addEventListener('click', () => setRole('sim'));
+    document.getElementById('simPanel').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-sim]');
+      if (!btn) return;
+      if (btn.dataset.sim === 'stop') { if (simJob) simJob.cancel = true; return; }
+      runSimsInPage(btn.dataset.sim, Number(btn.dataset.value));
+    });
     document.getElementById('roleSeekerBtn').addEventListener('click', () => setRole('seeker'));
     pinMarker.on('dragend', () => {
       const { lat, lng } = pinMarker.getLatLng();
@@ -5102,6 +5113,402 @@
     document.getElementById('seekOpenBtn').addEventListener('click', () => {
       document.getElementById('sidebar').classList.remove('-translate-x-full');
     });
+
+    // =========================================================================
+    // 8б. Симуляции: боты играют прятки в зоне на экране по тем же правилам (без отрисовки и сохранений)
+    // =========================================================================
+    // Двойник — по профилю игрока из записей; умный — с нуля, максимум сведений на минуту; простой — без профиля
+    const SIM_STAGE = (km2) => (km2 > 10 ? 'far' : km2 > 1 ? 'mid' : 'end');
+    let SIM_CARD_COST = 8; // во что ищущим обходится одна карта, оставленная прячущимся: бонус или проклятие, мин
+    const simAny = (list) => list[Math.floor(Math.random() * list.length)];
+    const simPick = (shares) => {
+      let x = Math.random();
+      for (const [k, v] of Object.entries(shares)) { x -= v; if (x <= 0) return k; }
+      return Object.keys(shares)[0];
+    };
+    const simSample = (stops, max) => (stops.length > max ? stops.filter((_, k) => k % Math.ceil(stops.length / max) === 0) : stops);
+    // Распределение ответов вопроса по выборке мест: kept — сколько в среднем останется, bits — сколько он скажет
+    function simSplit(q, infos) {
+      const counts = {};
+      infos.forEach((info) => { const v = QUESTION_TYPES[q.type].test(q, info); counts[v] = (counts[v] || 0) + 1; });
+      let kept = 0;
+      let bits = 0;
+      Object.values(counts).forEach((n) => { const p = n / infos.length; kept += p * p; bits -= p * Math.log2(p); });
+      return { kept, bits };
+    }
+    const simNearestStop = (p) => BUS_ROUTES_AT.reduce((best, s) => { const d = planar(p, [s[0], s[1]]); return d < best[1] ? [[s[0], s[1]], d] : best; }, [null, Infinity]);
+    function simAsk(q) {
+      const { p, a, b, ...rest } = q;
+      Object.assign(seek.draft, rest);
+      if (q.type === 'thermo') seek.draft.a = a;
+      else delete seek.draft.a;
+      if (blockReason()) return false;
+      return Boolean(askMap());
+    }
+    function simSearch(point) {
+      delete seek.draft.a;
+      setPin(point);
+      searchHere();
+    }
+    // Простой бот и запасной ход двойника: ближе к случайной точке области, вопрос, что делит её ближе всего к пополам
+    function simFallback(stops, infos, move) {
+      if (move) {
+        const t = simAny(stops);
+        const at = seek.game.at;
+        setPin([at[0] + (t[1] - at[0]) * 0.6, at[1] + (t[2] - at[1]) * 0.6]);
+      }
+      delete seek.draft.a;
+      if (curseIs('troll')) setPin(nearestBridge(seek.pin));
+      const options = Object.keys(QUESTION_TYPES).filter((type) => type !== 'thermo').flatMap((type) => variantsOf(type, seek.pin))
+        .map((q) => ({ q, kept: simSplit(q, infos).kept })).filter((o) => o.kept < 0.97).sort((x, y) => x.kept - y.kept);
+      for (const { q } of options) if (simAsk(q)) return true;
+      return false;
+    }
+    // Двойник: как игрок по профилю — где спрашивает, что спрашивает, как далеко переезжает
+    function simTwinStep(stops, infos, profile) {
+      const game = seek.game;
+      const st = profile.stages[SIM_STAGE(zoneArea(stops.length))];
+      if (!st) return simFallback(stops, infos, true);
+      const want = st.move ? st.move * (0.5 + Math.random()) : 0;
+      const pool = Array.from({ length: 40 }, () => simAny(stops));
+      const best = want ? pool.reduce((x, y) => (Math.abs(planar(game.at, [y[1], y[2]]) - want) < Math.abs(planar(game.at, [x[1], x[2]]) - want) ? y : x)) : pool[0];
+      const t = [best[1], best[2]];
+      const type = simPick(st.types);
+      if (type === 'thermo') {
+        const d = st.thermo.length ? simAny(st.thermo) : 1000;
+        const a = game.at;
+        Object.assign(seek.draft, { type: 'thermo', d, a });
+        setPin(t);
+        if (simAsk({ type: 'thermo', a, b: seek.pin, d })) return true;
+        return simFallback(stops, infos, false);
+      }
+      if (seek.questions.length === 0 || Math.random() >= st.same) {
+        const where = simPick(st.place);
+        let to = t;
+        if (where === 'metro') { const m = nearestMetro(t); if (planar(t, [m.lat, m.lng]) <= 2500) to = [m.lat, m.lng]; }
+        if (where === 'stop') { const [s, d] = simNearestStop(t); if (d <= 600) to = s; }
+        delete seek.draft.a;
+        setPin(to);
+      }
+      if (curseIs('troll')) setPin(nearestBridge(seek.pin));
+      let variants = variantsOf(type, seek.pin).filter((q) => !askedBefore(q));
+      if (type === 'radar' && st.radar.length && variants.length) {
+        const d = stops.map((s) => planar(seek.pin, [s[1], s[2]])).sort((x, y) => x - y);
+        const want = simAny(st.radar) * Math.max(50, d[Math.floor(d.length / 2)]);
+        variants.sort((x, y) => Math.abs(Math.log(x.r / want)) - Math.abs(Math.log(y.r / want)));
+        variants = variants.slice(0, 1);
+      } else variants = variants.map((q) => ({ q, kept: simSplit(q, infos).kept })).sort((x, y) => x.kept - y.kept).map((o) => o.q);
+      for (const q of variants) {
+        if (simSplit(q, infos).kept >= 0.97) continue;
+        if (simAsk(q)) return true;
+        break;
+      }
+      return simFallback(stops, infos, false);
+    }
+    // Умный бот: перебирает, куда поехать (на месте, метро, остановки, точки области, мосты под «Троллем»),
+    // какой вопрос задать там (все виды, термометр — во все стороны) или где проверить «Он здесь?», и берёт ход,
+    // который даёт больше всего сведений на минуту: дорога + ответ + карты, которые получит прячущийся.
+    // Тайны не знает: видит только то, что видно игроку.
+    function simSmartStep(stops) {
+      const game = seek.game;
+      const n = stops.length;
+      const infos = simSample(stops, 400).map((s) => infoOf(s));
+      const H = Math.log2(n);
+      const moves = [];
+      const cardCost = (q) => { const { keep, rounds } = drawFor(q); return keep * rounds * SIM_CARD_COST; };
+      // Места, откуда можно спросить
+      let spots = [game.at];
+      if (curseIs('troll')) spots = BRIDGES.filter((b) => planar(game.at, b) < 6000);
+      else {
+        const pts = Array.from({ length: 8 }, () => simAny(stops)).map((s) => [s[1], s[2]]);
+        const c = infos.reduce((acc, i) => [acc[0] + i.pos[0] / infos.length, acc[1] + i.pos[1] / infos.length], [0, 0]);
+        spots.push(c, ...pts);
+        METRO_STATIONS.forEach((m) => spots.push([m.lat, m.lng]));
+        pts.slice(0, 5).forEach((p) => { const [s, d] = simNearestStop(p); if (s && d < 800) spots.push(s); });
+      }
+      const types = Object.keys(QUESTION_TYPES).filter((t) => t !== 'thermo');
+      spots.forEach((spot) => {
+        const road = map.distance(game.at, spot) < 1 ? 0 : tripMinutes(game.at, spot);
+        types.flatMap((t) => variantsOf(t, spot)).forEach((q) => {
+          const { block, once } = QUESTION_TYPES[q.type];
+          if (askedBefore(q) || (once && seek.questions.some((x) => x.type === q.type)) || (q.type === 'quarter' && quarterAt(spot) < 0) || (q.type !== 'places' && block && block(q))) return;
+          const { bits } = simSplit(q, infos);
+          if (bits < 0.05) return;
+          moves.push({ kind: 'ask', q, spot, score: bits / (road + ANSWER_MIN + cardCost(q)) });
+        });
+      });
+      // Термометр от текущего места в 8 сторон
+      if (!curseIs('troll')) {
+        thermoDists().forEach((d) => {
+          if (askedBefore({ type: 'thermo', d })) return;
+          for (let k = 0; k < 8; k++) {
+            const ang = (k * Math.PI) / 4;
+            const b = [game.at[0] + (d * Math.cos(ang)) / 111320, game.at[1] + (d * Math.sin(ang)) / (111320 * Math.cos((game.at[0] * Math.PI) / 180))];
+            const q = { type: 'thermo', a: game.at, b, d };
+            const { bits } = simSplit(q, infos);
+            if (bits < 0.05) continue;
+            moves.push({ kind: 'ask', q, spot: b, score: bits / (tripMinutes(game.at, b) + ANSWER_MIN + cardCost(q)) });
+          }
+        });
+      }
+      // Проверка «Он здесь?»: найти — значит узнать всё (H бит), иначе вычеркнуть накрытые места
+      if (n <= 400) {
+        const r = searchRadius();
+        simSample(stops, 60).forEach((s) => {
+          const p = [s[1], s[2]];
+          const c = stops.filter((x) => planar(p, [x[1], x[2]]) <= r).length;
+          const value = (c / n) * H + ((n - c) / n) * (n - c > 0 ? H - Math.log2(n - c) : 0);
+          const road = map.distance(game.at, p) < 1 ? 0 : tripMinutes(game.at, p);
+          moves.push({ kind: 'search', spot: p, score: value / (road + searchMin()) });
+        });
+      }
+      moves.sort((x, y) => y.score - x.score);
+      for (const m of moves.slice(0, 25)) {
+        if (m.kind === 'search') {
+          if (seek.game.nextSearch > seek.game.clock) continue;
+          simSearch(m.spot);
+          return 'search';
+        }
+        if (m.q.type === 'thermo') {
+          Object.assign(seek.draft, { type: 'thermo', d: m.q.d, a: m.q.a });
+          setPin(m.q.b);
+          if (simAsk({ ...m.q, b: seek.pin })) return 'ask';
+          continue;
+        }
+        delete seek.draft.a;
+        setPin(m.spot);
+        if (simAsk({ ...m.q, p: seek.pin })) return 'ask';
+      }
+      return '';
+    }
+    // Одна партия бота. kind: 'smart' | 'twin' | 'simple'
+    function simPlayOne(kind, g, profile) {
+      const start = SCREEN_STARTS[g % SCREEN_STARTS.length];
+      const stop = Math.floor(Math.random() * HIDE_STOPS.length);
+      seek = { ...newSeek(), pin: start.pos, game: { key: zoneKey('sim' + g, stop), zone: true, access: true, at: start.pos, start: start.name, clock: 0, searches: [], status: 'play', cards: newCards(), curses: [], log: [], reveal: [], extra: 0, carry: [] } };
+      const game = seek.game;
+      let small = null;
+      let asked = 0;
+      let searches = 0;
+      for (let step = 0; step < 90 && gameOn(); step++) {
+        const { stops } = remainingStops();
+        if (small === null && zoneArea(stops.length) < 1) small = game.clock;
+        // Проклятия-задания: бросок и турагент — кнопками, остальные бот снимает за 15 мин
+        for (const c of [...activeCurses()]) {
+          if (c.id === 'tumble') while (curseOf('tumble')) handleCurse('roll');
+          else if (c.id === 'agent') handleCurse('visit');
+          else if (['hangman', 'car', 'bird', 'cairn', 'lemon', 'egg', 'uturn'].includes(c.id)) { game.clock += 15; endCurse(c.id, 'sim'); }
+        }
+        if (!gameOn()) break;
+        let did = '';
+        if (kind === 'smart') did = simSmartStep(stops);
+        else if (stops.length > 12) {
+          const infos = simSample(stops, 1500).map((s) => infoOf(s));
+          did = (kind === 'twin' && profile ? simTwinStep(stops, infos, profile) : simFallback(stops, infos, true)) ? 'ask' : '';
+        }
+        if (did === 'ask') asked++;
+        else if (did === 'search') searches++;
+        else if (gameOn() && !activeCurses().length) {
+          const t = simAny(stops);
+          simSearch([t[1], t[2]]);
+          searches++;
+        }
+      }
+      if (gameOn()) finishGame('found');
+      const curses = game.log.filter((l) => CARDS[l.id] && CARDS[l.id].curse && !/^(Посадка|Проклятие закончилось|sim|Вопрос у моста|Вы побывали|Выпало|Слово|Не отгадали)/.test(l.text) && !/запрещён/.test(l.text)).length;
+      return { start: start.name, clock: game.clock, bonus: game.bonus || 0, asked, searches, spotted: Boolean(game.spotted), endgame: small === null ? 0 : game.clock - small, curses };
+    }
+    // Пачка партий подряд (для tools/sim.js). Состояние игры не трогает: возвращает как было
+    function simBatch(kind, games, offset = 0, profile = null) {
+      const saved = seek;
+      const wasSim = SIM;
+      SIM = true;
+      try {
+        return Array.from({ length: games }, (_, i) => simPlayOne(kind, offset + i, profile));
+      } finally {
+        seek = saved;
+        SIM = wasSim;
+      }
+    }
+
+    // ----- Профиль игрока и его статистика по записям
+    function simReplay(rec, each) {
+      seek = { ...newSeek(), game: { key: btoa(`p:${rec.stop}:${rec.spot[0]}:${rec.spot[1]}`), zone: true, access: true, at: [0, 0], clock: 0, searches: [], status: 'play', curses: [], log: [], reveal: [] } };
+      (rec.questions || []).forEach((q, i) => {
+        seek.questions = rec.questions.slice(0, i).map((x) => ({ ...x }));
+        each(q, remainingStops().stops);
+      });
+    }
+    function simRecords(list) {
+      return list.filter((d) => d && d.spot && Array.isArray(d.questions) && d.questions.length && (!d.game || d.game.zone !== false)).map((d) => {
+        const game = d.game || {};
+        return { kind: d.kind || (game.real ? 'real' : 'screen'), stop: d.stop, spot: d.spot, questions: d.questions, clock: d.clock ?? game.clock, bonus: d.bonus ?? game.bonus ?? 0, status: game.status || 'found', searches: Array.isArray(game.searches) ? game.searches.length : (d.searches || 0), spotted: Boolean(game.spotted), small: game.small ? game.small.clock : null };
+      });
+    }
+    // Профиль: по стадиям — доли видов вопросов, где задан вопрос, доля вопросов с того же места, переезд, радары, термометры
+    function buildProfile(list) {
+      const saved = seek;
+      const wasSim = SIM;
+      SIM = true;
+      const placeOf = (p) => {
+        const m = nearestMetro(p);
+        if (planar(p, [m.lat, m.lng]) <= 150) return 'metro';
+        if (BUS_ROUTES_AT.some(([lat, lng]) => planar(p, [lat, lng]) <= 80)) return 'stop';
+        return 'free';
+      };
+      const records = simRecords(list);
+      const rows = [];
+      try {
+        records.forEach((rec) => {
+          let prev = null;
+          simReplay(rec, (q, stops) => {
+            const at = q.type === 'thermo' ? q.b : q.p;
+            const from = q.type === 'thermo' ? q.a : at;
+            const row = { kind: rec.kind, stage: SIM_STAGE(zoneArea(stops.length)), type: q.type, place: placeOf(from), same: Boolean(prev && planar(prev, from) < 30), move: prev ? planar(prev, from) : null };
+            if (q.type === 'radar') {
+              const d = stops.map((s) => planar(q.p, [s[1], s[2]])).sort((a, b) => a - b);
+              row.ratio = q.r / Math.max(50, d[Math.floor(d.length / 2)]);
+            }
+            if (q.type === 'thermo') row.d = q.d;
+            rows.push(row);
+            prev = at;
+          });
+        });
+      } finally {
+        seek = saved;
+        SIM = wasSim;
+      }
+      const share = (list2, key) => {
+        const c = {};
+        list2.forEach((r) => { c[r[key]] = (c[r[key]] || 0) + 1; });
+        Object.keys(c).forEach((k) => { c[k] = Math.round((c[k] / list2.length) * 1000) / 1000; });
+        return c;
+      };
+      const profile = { made: new Date().toISOString().slice(0, 10), games: records.length, questions: rows.length, kinds: {} };
+      ['screen', 'real'].forEach((kind) => {
+        const mine = rows.filter((r) => r.kind === kind);
+        if (!mine.length) return;
+        const stages = {};
+        ['far', 'mid', 'end'].forEach((st) => {
+          const l = mine.filter((r) => r.stage === st);
+          if (!l.length) return;
+          const moved = l.filter((r) => !r.same && r.move !== null).map((r) => r.move).sort((a, b) => a - b);
+          stages[st] = {
+            n: l.length, types: share(l, 'type'), place: share(l.filter((r) => !r.same), 'place'),
+            same: Math.round((l.filter((r) => r.same).length / l.length) * 1000) / 1000,
+            move: moved.length ? Math.round(moved[Math.floor(moved.length / 2)]) : null,
+            radar: l.filter((r) => r.ratio).map((r) => Math.round(r.ratio * 100) / 100),
+            thermo: l.filter((r) => r.d).map((r) => r.d)
+          };
+        });
+        const recs = records.filter((r) => r.kind === kind);
+        profile.kinds[kind] = { games: recs.length, stages, searches: recs.reduce((a, r) => a + r.searches, 0) / recs.length };
+      });
+      return profile;
+    }
+    // Статистика игрока в том же виде, что у ботов. Начало концовки — из записи или переигровкой
+    function playerRows(list, kind = 'screen') {
+      const saved = seek;
+      const wasSim = SIM;
+      SIM = true;
+      try {
+        return simRecords(list).filter((r) => r.kind === kind && r.status === 'found' && r.clock).map((rec) => {
+          let small = rec.small;
+          if (small === null) simReplay(rec, (q, stops) => { if (small === null && zoneArea(stops.length) < 1) small = q.t; });
+          if (small === null) small = rec.clock;
+          return { clock: rec.clock, bonus: rec.bonus, asked: rec.questions.length, searches: rec.searches, spotted: rec.spotted, endgame: rec.clock - small };
+        });
+      } finally {
+        seek = saved;
+        SIM = wasSim;
+      }
+    }
+    function simSummary(rows) {
+      if (!rows.length) return null;
+      const avg = (k) => rows.reduce((a, r) => a + Number(r[k]), 0) / rows.length;
+      return { n: rows.length, clock: avg('clock'), bonus: avg('bonus'), total: avg('clock') + avg('bonus'), asked: avg('asked'), searches: avg('searches'), endgame: avg('endgame'), spotted: avg('spotted') };
+    }
+
+    // ----- Вкладка «Симуляции»
+    const SIM_RESULTS_KEY = 'hs_sim_results';
+    let simJob = null; // { kind, done, total, cancel }
+    const simSaved = () => { try { return JSON.parse(localStorage.getItem(SIM_RESULTS_KEY)) || {}; } catch (err) { return {}; } };
+    async function runSimsInPage(kind, games) {
+      if (simJob) return;
+      const profile = kind === 'twin' ? (buildProfile(readHistory()).kinds.screen || null) : null;
+      if (kind === 'twin' && !profile) { showToast('Для двойника нужны ваши законченные партии на экране в этом браузере'); return; }
+      simJob = { kind, done: 0, total: games, cancel: false };
+      const rows = [];
+      renderSimPanel();
+      const t0 = performance.now();
+      for (let g = 0; g < games && !simJob.cancel; g++) {
+        rows.push(...simBatch(kind, 1, g, profile));
+        simJob.done = g + 1;
+        if (performance.now() - t0 > 0) renderSimProgress();
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      const cancelled = simJob.cancel;
+      simJob = null;
+      if (rows.length) {
+        const all = simSaved();
+        all[kind] = { ...simSummary(rows), at: new Date().toISOString() };
+        try { localStorage.setItem(SIM_RESULTS_KEY, JSON.stringify(all)); } catch (err) { /* без сохранения */ }
+      }
+      if (appRole === 'sim') renderSimPanel();
+      else if (appRole === 'seeker') renderSeeker();
+      if (!cancelled) showToast(`Готово: ${rows.length} партий`);
+    }
+    function renderSimProgress() {
+      const el = document.getElementById('simProgress');
+      if (el && simJob) el.textContent = `Идёт: ${simJob.kind === 'smart' ? 'умный бот' : 'двойник'}, ${simJob.done} из ${simJob.total}`;
+    }
+    function renderSimPanel() {
+      const box = document.getElementById('simPanel');
+      if (!box) return;
+      const me = simSummary(playerRows(readHistory()));
+      const saved = simSaved();
+      const cols = [['Вы', me], ['Двойник', saved.twin], ['Умный бот', saved.smart]];
+      const hm = (m) => (m === undefined ? '—' : `${Math.floor(m / 60)} ч ${String(Math.round(m % 60)).padStart(2, '0')}`);
+      const num = (v, d = 1) => (v === undefined ? '—' : v.toFixed(d).replace('.', ','));
+      const lines = [
+        ['Партий', (s) => (s ? String(s.n) : '—')],
+        ['Время ищущих', (s) => (s ? hm(s.clock) : '—')],
+        ['Бонус прячущегося', (s) => (s ? `${Math.round(s.bonus)} мин` : '—')],
+        ['Итог прячущегося', (s) => (s ? hm(s.total) : '—')],
+        ['Вопросов', (s) => (s ? num(s.asked) : '—')],
+        ['Проверок «Он здесь?»', (s) => (s ? num(s.searches) : '—')],
+        ['Концовка (<1 км²)', (s) => (s ? `${Math.round(s.endgame)} мин` : '—')],
+        ['Заметили', (s) => (s ? `${Math.round(s.spotted * 100)}%` : '—')]
+      ];
+      const btn = 'w-full py-2 px-2 rounded-lg text-xs font-bold transition';
+      const busy = Boolean(simJob);
+      box.innerHTML = `
+        <div class="space-y-1">
+          <p class="text-sm font-bold text-[#e6edf3]">Вы против ботов</p>
+          <p class="text-xs leading-snug text-[#8b949e]">Прятки в зоне на экране. Ваши цифры — по законченным партиям в этом браузере. Меньше «итог прячущегося» — лучше для ищущих.</p>
+        </div>
+        <div class="overflow-x-auto"><table class="w-full text-xs tabular-nums">
+          <thead><tr class="text-[#8b949e]"><th class="text-left font-semibold py-1"></th>${cols.map(([name]) => `<th class="text-right font-semibold py-1 px-1">${name}</th>`).join('')}</tr></thead>
+          <tbody>${lines.map(([label, f]) => `<tr class="border-t border-white/5"><td class="py-1 pr-1 text-[#c9d1d9]">${label}</td>${cols.map(([, s]) => `<td class="py-1 px-1 text-right text-[#e6edf3]">${f(s)}</td>`).join('')}</tr>`).join('')}</tbody>
+        </table></div>
+        <div class="space-y-1.5">
+          <p class="text-xs font-semibold text-[#e6edf3]">Двойник — играет по вашим привычкам из этих партий</p>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" data-sim="twin" data-value="50" ${busy ? 'disabled' : ''} class="${btn} bg-[#21262d] text-[#e6edf3] hover:bg-[#30363d] disabled:opacity-40">50 партий</button>
+            <button type="button" data-sim="twin" data-value="200" ${busy ? 'disabled' : ''} class="${btn} bg-[#21262d] text-[#e6edf3] hover:bg-[#30363d] disabled:opacity-40">200 партий</button>
+          </div>
+          <p class="text-xs font-semibold text-[#e6edf3] pt-1">Умный бот — бенчмарк: попробуйте его обыграть</p>
+          <p class="text-[11px] leading-snug text-[#8b949e]">Перед каждым ходом перебирает, куда поехать и что спросить или где проверить, и берёт ход с наибольшей пользой на минуту: дорога, ответ, карты прячущегося. Где укрытие, не знает. Считает дольше.</p>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" data-sim="smart" data-value="20" ${busy ? 'disabled' : ''} class="${btn} bg-[#ff4b2a] text-white hover:bg-[#e84020] disabled:opacity-40">20 партий</button>
+            <button type="button" data-sim="smart" data-value="100" ${busy ? 'disabled' : ''} class="${btn} bg-[#ff4b2a] text-white hover:bg-[#e84020] disabled:opacity-40">100 партий</button>
+          </div>
+          <p id="simProgress" class="text-xs text-amber-200 tabular-nums">${busy ? '' : saved.smart || saved.twin ? `Последний прогон: ${new Date((saved.smart && (!saved.twin || saved.smart.at > saved.twin.at) ? saved.smart : saved.twin).at).toLocaleString('ru-RU')}` : ''}</p>
+          ${busy ? '<button type="button" data-sim="stop" class="w-full py-1.5 text-xs text-[#8b949e] underline">Остановить</button>' : ''}
+        </div>
+        <p class="text-[11px] leading-snug text-[#6e7681]">Партии считаются в этом браузере, ваша текущая игра не меняется. Большие прогоны (сотни и тысячи партий) — командой node tools/sim.js.</p>`;
+      if (busy) renderSimProgress();
+    }
 
     // =========================================================================
     // 9. Первый запуск

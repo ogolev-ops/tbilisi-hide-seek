@@ -328,6 +328,7 @@
     .u-dsel { margin-left: auto; flex-shrink: 0; display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: rgba(0,0,0,0.35); border: 1px solid rgba(139,92,246,0.35); }
     .u-dsel button { height: 26px; padding: 0 8px; white-space: nowrap; border-radius: 7px; border: 0; background: transparent; color: #c4b5fd; font-size: 11px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-family: inherit; }
     .u-dsel button.on { background: var(--u-vio); color: #10151c; }
+    .u-sign { display: flex; align-items: baseline; gap: 12px; } .u-sign b { font-size: 54px; line-height: 1; color: #ede9fe; } .u-sign span { font-size: 13px; color: #c4b5fd; }
     .u-letters { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
     .u-letters button { height: 32px; border-radius: 6px; border: 0; background: rgba(0,0,0,0.3); color: #ede9fe; font-size: 12px; font-weight: 700; cursor: pointer; }
     .u-letters button.hit { background: #059669; color: #fff; }
@@ -1962,6 +1963,9 @@
 
     // ----- Карты прячущегося. По мотивам настольной игры Jet Lag: The Game – Hide + Seek, минуты для средней партии
     const ANSWER_MIN = 5;
+    // Сколько ждать ответа: обычно 5 минут, под «Туманом» — 15
+    const answerMin = () => (curseIs('fog') ? FOG_MIN : ANSWER_MIN);
+    const answerWait = () => (curseIs('fog') ? `через ${FOG_MIN} минут (туман)` : 'в течение 5 минут');
     const BRIDGE_RADIUS = 100;
     const CATEGORIES = [
       { name: 'Радар', types: ['radar'], draw: [2, 1] },
@@ -1999,8 +2003,19 @@
       right: { n: 0, real: 0, worth: 7, curse: true, name: 'Только направо', cost: 'сбросить карту', text: '40 минут пешком на перекрёстках можно поворачивать только направо.' },
       urban: { n: 1, real: 1, worth: 8, curse: true, name: 'Городской исследователь', cost: 'сбросить 2 карты', text: 'До конца партии нельзя спрашивать в транспорте и на станциях метро.' },
       metro: { n: 2, real: 2, worth: 8, curse: true, name: 'Только метро', cost: 'сбросить карту', text: '45 минут из транспорта можно только метро. Автобусы, маршрутки и канатка нельзя, пешком можно. Едете в автобусе — выйдите на следующей остановке.' },
-      chalice: { n: 1, real: 1, worth: 4, curse: true, name: 'Переполненная чаша', cost: 'сбросить карту', text: 'Следующие три вопроса прячущийся выбирает из большего числа карт.' }
+      chalice: { n: 1, real: 1, worth: 4, curse: true, name: 'Переполненная чаша', cost: 'сбросить карту', text: 'Следующие три вопроса прячущийся выбирает из большего числа карт.' },
+      // Новые проклятия (21.12.2026)
+      uphill: { n: 2, real: 2, worth: 8, curse: true, name: 'В гору', cost: 'сбросить карту', text: 'Следующий вопрос можно задать только с места хотя бы на 50 м выше, чем вы сейчас.' },
+      fog: { n: 2, real: 2, worth: 7, curse: true, name: 'Туман', cost: 'сбросить карту', text: 'Ответы на следующие два вопроса приходят через 15 минут вместо 5.' },
+      nometro: { n: 2, real: 2, worth: 8, curse: true, name: 'Без метро', cost: 'сбросить карту', text: '45 минут нельзя ездить на метро. Автобусы, маршрутки, канатка и пешком можно. Едете в метро — выйдите на следующей станции.' },
+      sign: { n: 0, real: 1, worth: 7, curse: true, name: 'Грузинская буква', cost: 'сбросить карту', text: 'До следующего вопроса сфотографируйте вывеску, на которой есть выпавшая грузинская буква.' },
+      stairs: { n: 0, real: 1, worth: 7, curse: true, name: 'Лестница', cost: 'сбросить карту', text: 'До следующего вопроса пройдите вверх по лестницам 100 ступеней в сумме. Можно одну и ту же лестницу много раз, считаются только шаги вверх.' }
     };
+    // «Грузинская буква»: буква и как она читается (самые редкие — ჰ, ჟ, ყ — не выпадают)
+    const SIGN_LETTERS = [['ა', 'а'], ['ბ', 'б'], ['გ', 'г'], ['დ', 'д'], ['ე', 'э'], ['ვ', 'в'], ['ზ', 'з'], ['თ', 'т'], ['ი', 'и'], ['კ', 'к'], ['ლ', 'л'], ['მ', 'м'], ['ნ', 'н'], ['ო', 'о'], ['პ', 'п'], ['რ', 'р'], ['ს', 'с'], ['ტ', 'т'], ['უ', 'у'], ['ფ', 'п'], ['ქ', 'к'], ['ღ', 'гх'], ['შ', 'ш'], ['ჩ', 'ч'], ['ც', 'ц'], ['ძ', 'дз'], ['წ', 'ц'], ['ჭ', 'ч'], ['ხ', 'х'], ['ჯ', 'дж']];
+    const FOG_MIN = 15; // «Туман»: ответ через 15 минут
+    const UPHILL_M = 50; // «В гору»: насколько выше
+    const NOMETRO_MIN = 45; // «Без метро»
     const HANGMAN_WORDS = 'ВЕТЕР ГОРОД УЛИЦА КАРТА РЫНОК СКВЕР ПОЕЗД БИЛЕТ ЗАМОК БЕРЕГ ПЕСОК ЛИМОН СОСНА БАШНЯ ТРОПА КОШКА ПТИЦА ВАГОН СУМКА КНИГА ОКЕАН ПИРОГ ШЛЯПА ЯКОРЬ КУБИК СТЕНА ДВЕРЬ ЗЕМЛЯ ТУМАН СВЕЧА ЗЕРНО'.split(' ');
     const HANGMAN_LIVES = 7;
     // Старт игры на экране — случайная станция из пяти: до укрытия от каждой в среднем 38–41 мин дороги (расчёт декабря 2026)
@@ -2082,7 +2097,7 @@
     const worthOf = (id) => CARDS[id].worth || CARDS[id].min;
     // Проклятия прячущийся ценит выше бонусов: их надо успеть сыграть
     // Проклятия, которые играются только пока ищущие далеко: «Тролль» от 1,5 км, «Дверь» от 1,5 км (рядом ходят пешком), «Только метро» от 2,5 км
-    const FAR_CURSES = { troll: 1500, door: 1500, metro: 2500 };
+    const FAR_CURSES = { troll: 1500, door: 1500, metro: 2500, nometro: 2500 };
     // Когда ищущие уже рядом, такая карта почти мёртвая: её сбрасывают первой и не берут вместо бонуса
     const deadCurse = (id) => Boolean(FAR_CURSES[id] && seek.game && seek.game.at && seek.game.zone && secretDistance(seek.game.at) < FAR_CURSES[id]);
     const appeal = (id) => (deadCurse(id) ? 2 : worthOf(id) + (CARDS[id].curse ? 6 : 0));
@@ -2217,7 +2232,7 @@
       const d = draft.d;
       if (askReal()) {
         ui.picked = false;
-        showToast(`Термометр: отъехали на ${fmtKm(d)}, вопрос отправлен. Ответ придёт в течение 5 минут`);
+        showToast(`Термометр: отъехали на ${fmtKm(d)}, вопрос отправлен. Ответ придёт ${answerWait()}`);
         if (navigator.vibrate) navigator.vibrate(200);
       }
       saveSeek();
@@ -2637,8 +2652,8 @@
     }
     // Минуты от точки до каждого узла сети; последние несколько точек помним
     const reachCache = new Map();
-    function reachFrom(from, buses = true) {
-      const id = `${from[0]},${from[1]},${buses ? 1 : 0}`;
+    function reachFrom(from, buses = true, metroOk = true) {
+      const id = `${from[0]},${from[1]},${buses ? 1 : 0},${metroOk ? 1 : 0}`;
       if (reachCache.has(id)) return reachCache.get(id);
       const R = REACH;
       const { nodes, metro } = reachNetwork();
@@ -2656,7 +2671,7 @@
             }
           }
         });
-        metro.forEach((line) => line.forEach((t, j) => line.forEach((s, i) => {
+        if (metroOk) metro.forEach((line) => line.forEach((t, j) => line.forEach((s, i) => {
           const v = best[s] + R.metroWait + Math.abs(i - j) * R.metroStep;
           if (v < next[t]) next[t] = v;
         })));
@@ -2667,8 +2682,8 @@
       return best;
     }
     // Сколько минут от from до to: пешком или по сети, что быстрее
-    function reachTo(from, to, buses = true) {
-      const best = reachFrom(from, buses);
+    function reachTo(from, to, buses = true, metroOk = true) {
+      const best = reachFrom(from, buses, metroOk);
       const { nodes } = reachNetwork();
       return nodes.reduce((m, p, i) => Math.min(m, best[i] + reachWalk(planar(p, to))), reachWalk(planar(from, to)));
     }
@@ -2888,6 +2903,35 @@
         dropWorst(1);
         return cast({ until: game.clock + METRO_CURSE_MIN }, CARDS.metro.text);
       }
+      // «В гору»: только если рядом (до 3 км) есть место на 50 м выше
+      if (id === 'uphill') {
+        const min = Math.round(heightAt(game.at)) + UPHILL_M;
+        if (spare < 1 || !higherSpots(game.at, min, 3000).length) return false;
+        dropCard(id);
+        dropWorst(1);
+        return cast({ min }, `${CARDS.uphill.text} Нужна высота от ${min} м.`);
+      }
+      if (id === 'fog') {
+        if (spare < 1) return false;
+        dropCard(id);
+        dropWorst(1);
+        return cast({ left: 2 }, CARDS.fog.text);
+      }
+      if (id === 'nometro') {
+        if (spare < 1 || secretDistance(game.at) < 2500) return false;
+        dropCard(id);
+        dropWorst(1);
+        return cast({ until: game.clock + NOMETRO_MIN }, CARDS.nometro.text);
+      }
+      if (id === 'sign' || id === 'stairs') {
+        if (spare < 1) return false;
+        dropCard(id);
+        dropWorst(1);
+        if (id === 'stairs') return cast({ task: CARDS.stairs.text }, CARDS.stairs.text);
+        const [letter, sound] = pickOne(SIGN_LETTERS);
+        const task = `Сфотографируйте вывеску, на которой есть буква «${letter}» (читается «${sound}»).`;
+        return cast({ task, letter, sound }, task);
+      }
       if (id === 'urban') {
         if (spare < 2) return false;
         dropCard(id);
@@ -2984,7 +3028,8 @@
     // ----- Дорога. Возвращает false, если по пути высадили картой «Разворот»
     const walkMinutes = (from, to) => Math.round(reachWalk(planar(from, to)));
     // Дорога с учётом проклятий: «Виселица» — только пешком, «Только метро» — без автобусов
-    const transitMinutes = (from, to) => (curseIs('metro') ? Math.round(reachTo(from, to, false)) : travelMinutes(from, to));
+    // «Только метро» — без автобусов, «Без метро» — без метро (оба сразу — только пешком)
+    const transitMinutes = (from, to) => (curseIs('metro') || curseIs('nometro') ? Math.round(reachTo(from, to, !curseIs('metro'), !curseIs('nometro'))) : travelMinutes(from, to));
     const tripMinutes = (from, to) => (curseIs('hangman') ? walkMinutes(from, to) : transitMinutes(from, to));
     const byTransit = (from, to) => !curseIs('hangman') && transitMinutes(from, to) < walkMinutes(from, to);
     function travelToPin() {
@@ -3061,7 +3106,7 @@
     function askMap() {
       const { game } = seek;
       if (!travelToPin()) return null;
-      if (!game.real) game.clock += ANSWER_MIN;
+      if (!game.real) game.clock += answerMin();
       const question = currentQuestion();
       if (question.type === 'thermo') delete seek.draft.a;
       return answerQuestion(question);
@@ -3076,7 +3121,7 @@
       const question = currentQuestion();
       if (question.type === 'thermo') delete seek.draft.a;
       const [lo, hi] = REAL_ANSWER_MS;
-      game.pending = { question, due: playedMs() + lo + Math.random() * (hi - lo) };
+      game.pending = { question, due: playedMs() + (curseIs('fog') ? FOG_MIN * 60000 : lo + Math.random() * (hi - lo)) };
       return true;
     }
     function checkPending() {
@@ -3096,7 +3141,14 @@
       const { game } = seek;
       let question = asked;
       const cards = cardsOn();
+      // «Туман» считает ответы: этот — один из двух
+      const fog = curseOf('fog');
+      if (fog) {
+        fog.left -= 1;
+        if (fog.left <= 0) endCurse('fog', 'Туман рассеялся.');
+      }
       if (curseIs('troll')) endCurse('troll', 'Вопрос у моста задан, проклятие снято.');
+      if (curseIs('uphill')) endCurse('uphill', 'Вопрос с горы задан, проклятие снято.');
       // «Выжатый мозг»: запреты скрыты. Запрещённый вопрос остаётся без ответа, считается заданным, а карты прячущийся берёт
       const banned = Boolean(cards && cards.bans.some((b) => sameQuestion(b, question)));
       const reply = cards && !banned ? respondTo(question) : null;
@@ -3128,13 +3180,26 @@
       return question;
     }
 
+    // «В гору»: остановки и станции метро не ниже min, ближайшие сначала (высоты узлов считаются один раз)
+    let nodeHeights = null;
+    function higherSpots(from, min, limit = 6000) {
+      const { nodes } = reachNetwork();
+      if (!nodeHeights) nodeHeights = nodes.map((p) => heightAt(p));
+      return nodes.filter((p, i) => nodeHeights[i] >= min && planar(from, p) <= limit).sort((a, b) => planar(from, a) - planar(from, b));
+    }
+    function uphillPin() {
+      const c = curseOf('uphill');
+      if (!c || heightAt(seek.pin) >= c.min) return;
+      const spot = higherSpots(seek.pin, c.min)[0];
+      if (spot) setPin(spot);
+    }
     const nearestBridge = (p) => BRIDGES.reduce((best, b) => (planar(p, b) < planar(p, best) ? b : best));
     // Почему вопрос сейчас закрыт картой
     // Проклятия, пока действуют которые, спрашивать нельзя
-    const BLOCK_CURSES = ['agent', 'hangman', 'tumble', 'car', 'bird', 'cairn', 'lemon', 'egg', 'uturn'];
+    const BLOCK_CURSES = ['agent', 'hangman', 'tumble', 'car', 'bird', 'cairn', 'lemon', 'egg', 'uturn', 'sign', 'stairs'];
     const curseBlocked = () => gameOn() && BLOCK_CURSES.some(curseIs);
     function cardBlock(question, planning) {
-      if (gameOn() && seek.game.pending && !planning) return `Ждём ответ на «${questionName(seek.game.pending.question)}». Прячущийся отвечает в течение 5 минут, пока можно ехать.`;
+      if (gameOn() && seek.game.pending && !planning) return `Ждём ответ на «${questionName(seek.game.pending.question)}». Прячущийся отвечает ${answerWait()}, пока можно ехать.`;
       const cards = cardsOn();
       const away = planning ? '' : placeBlock();
       if (away) return away;
@@ -3147,6 +3212,11 @@
         if (planar(seek.pin, [metro.lat, metro.lng]) < REAL_RADIUS) return '«Городской исследователь»: отойдите от станции метро хотя бы на 100 м.';
       }
       if (cards.memory && cards.off === categoryOf(question.type)) return `«Дырявая память»: группа «${CATEGORIES[cards.off].name}» закрыта до следующего вопроса.`;
+      if (curseIs('uphill')) {
+        const { min } = curseOf('uphill');
+        const h = Math.round(heightAt(seek.pin));
+        if (h < min) return `«В гору»: спрашивать можно с высоты от ${min} м, у пина ${h} м.`;
+      }
       if (curseIs('troll')) {
         const dist = planar(seek.pin, nearestBridge(seek.pin));
         if (dist > BRIDGE_RADIUS) return `«Тролль под мостом»: поставьте пин у моста. До ближайшего ${fmtKm(dist)}.`;
@@ -3723,7 +3793,7 @@
         : yn ? `${yn.labels[0].split(',')[0]} ${fmtKm2(yn.yes)} · ${yn.labels[1].split(',')[0]} ${fmtKm2(yn.no)}`
           : !ready && seek.draft.type === 'thermo' ? (!seek.draft.a ? 'запомните начало' : gameOn() && isReal() ? `задастся сам, когда отъедете на ${fmtKm(seek.draft.d)}` : `передвиньте пин на ${fmtKm(seek.draft.d)}`)
             : !ready ? (blockReason() || 'передвиньте пин')
-            : gameOn() && !seek.game.real ? `дорога ${roadMinutes()} + ответ ${ANSWER_MIN} мин` : 'нажмите, чтобы развернуть';
+            : gameOn() && !seek.game.real ? `дорога ${roadMinutes()} + ответ ${answerMin()} мин` : 'нажмите, чтобы развернуть';
       let btn = '';
       if (gameOn()) {
         if (cursed) btn = `<button type="button" data-ui="curse" class="u-minibtn u-cursed" aria-label="Проклятие">${uIcon('curse', 18)}</button>`;
@@ -3782,7 +3852,7 @@
         const doors = curseIs('door') && byTransit(seek.game.at, seek.pin) ? 'от ' : '';
         const deal = cardsOn() ? drawFor(question) : null;
         const info = [];
-        if (!seek.game.real && (ready || cursed)) info.push(`${uIcon('clock', 13)} дорога ${doors}${road} + ответ ${ANSWER_MIN} мин`);
+        if (!seek.game.real && (ready || cursed)) info.push(`${uIcon('clock', 13)} дорога ${doors}${road} + ответ ${answerMin()} мин`);
         if (deal && (ready || cursed)) info.push(`<span style="color: ${deal.rounds > 1 ? '#fda4af' : '#9da7b3'}">${deal.keep * deal.rounds} ${deal.keep * deal.rounds === 1 ? 'карта' : 'карты'} из ${deal.draw * deal.rounds}</span>`);
         let btn;
         if (cursed) btn = `<button type="button" data-ui="curse" class="u-big u-cursed">${uIcon('curse')}Сначала снимите проклятие</button>`;
@@ -3876,12 +3946,18 @@
       const real = isReal() && curse.id !== 'hangman';
       const note = (text) => `<p>${escapeHtml(text)}</p>`;
       const btn = (action, label, off = false) => `<button type="button" data-seek="${action}" class="u-cbtn" ${off ? 'disabled' : ''}>${label}</button>`;
-      const skip = real ? `<button type="button" data-seek="skip" class="u-skip">${armedAction === `skip-${curse.id}` ? `Точно? Прячущийся получит ${SKIP_MIN} минут` : `Не получается: +${SKIP_MIN} мин прячущемуся`}</button>` : '';
+      const skip = real && curse.id !== 'fog' ? `<button type="button" data-seek="skip" class="u-skip">${armedAction === `skip-${curse.id}` ? `Точно? Прячущийся получит ${SKIP_MIN} минут` : `Не получается: +${SKIP_MIN} мин прячущемуся`}</button>` : '';
       const left = curse.until ? ` Ещё ${fmtMin(Math.max(0, curse.until - g.clock))}.` : '';
       let body;
       if (curse.id === 'tumble') body = note(real ? 'Бросьте кубик так, чтобы он прокатился 30 метров. Нужно 5 или 6. Не бросайте в людей и на дорогу.' : 'Бросайте кубик, пока не выпадет 5 или 6. Каждый бросок — 5 минут.') + diceBlock(curse);
       else if (curse.id === 'door') body = real ? note(`Перед каждой посадкой в транспорт бросайте два кубика, нужно 7 или больше.${left}`) + diceBlock(curse) : note(`Посадка в транспорт через кубики.${left}`);
       else if (curse.id === 'metro') body = note(`Из транспорта только метро, пешком можно.${real ? ' Едете в автобусе — выйдите на следующей остановке.' : ''}${left}`);
+      else if (curse.id === 'nometro') body = note(`Метро нельзя: автобусы, маршрутки, канатка и пешком можно.${real ? ' Едете в метро — выйдите на следующей станции.' : ''}${left}`);
+      else if (curse.id === 'fog') body = note(`Ответы приходят через ${FOG_MIN} минут вместо ${ANSWER_MIN}. Осталось ${curse.left === 1 ? 'один вопрос' : `${curse.left} вопроса`}.`);
+      else if (curse.id === 'uphill') {
+        const h = Math.round(heightAt(seek.pin));
+        body = note(`Следующий вопрос — с высоты от ${curse.min} м. ${real ? 'Вы' : 'Пин'} сейчас на ${h} м.`) + (h < curse.min ? btn('uphillpin', 'Пин на ближайшее место выше') : note('Здесь достаточно высоко, спрашивайте.'));
+      } else if (curse.id === 'sign' && real) body = `<div class="u-sign"><b>${escapeHtml(curse.letter)}</b><span>читается «${escapeHtml(curse.sound)}»</span></div>${note('Найдите вывеску с этой буквой и сфотографируйте.')}${btn('done', 'Сделано')}`;
       else if (curse.id === 'hangman') {
         const word = HANGMAN_WORDS[curse.word];
         const misses = [...curse.tried].filter((l) => !word.includes(l)).length;
@@ -4347,7 +4423,7 @@
           if (askReal()) {
             ui.picked = false;
             hidePanel();
-            showToast('Вопрос отправлен. Ответ придёт в течение 5 минут');
+            showToast(`Вопрос отправлен. Ответ придёт ${answerWait()}`);
           }
           saveSeek();
           renderSeeker();
@@ -4357,6 +4433,14 @@
         if (question) ui.picked = false;
         hidePanel();
         if (question) seek.game.revealAnswer = true;
+      } else if (action === 'uphillpin') {
+        const c = curseOf('uphill');
+        const spot = c && higherSpots(seek.pin, c.min)[0];
+        if (!spot) return;
+        seek.follow = false;
+        setPin(spot);
+        map.panTo(seek.pin);
+        return;
       } else if (['visit', 'roll', 'letter', 'bridge'].includes(action)) {
         handleCurse(action, value);
       } else if (action === 'search') {
@@ -4508,6 +4592,7 @@
       }
       delete seek.draft.a;
       if (curseIs('troll')) setPin(nearestBridge(seek.pin));
+      uphillPin();
       const options = Object.keys(QUESTION_TYPES).filter((type) => type !== 'thermo').flatMap((type) => variantsOf(type, seek.pin))
         .map((q) => ({ q, kept: simSplit(q, infos).kept })).filter((o) => o.kept < 0.97).sort((x, y) => x.kept - y.kept);
       for (const { q } of options) if (simAsk(q)) return true;
@@ -4540,6 +4625,7 @@
         setPin(to);
       }
       if (curseIs('troll')) setPin(nearestBridge(seek.pin));
+      uphillPin();
       let variants = variantsOf(type, seek.pin).filter((q) => !askedBefore(q));
       if (type === 'radar' && st.radar.length && variants.length) {
         const d = stops.map((s) => planar(seek.pin, [s[1], s[2]])).sort((x, y) => x - y);
@@ -4568,6 +4654,7 @@
       // Места, откуда можно спросить
       let spots = [game.at];
       if (curseIs('troll')) spots = BRIDGES.filter((b) => planar(game.at, b) < 6000);
+      else if (curseIs('uphill')) spots = higherSpots(game.at, curseOf('uphill').min).slice(0, 8);
       else {
         const pts = Array.from({ length: 8 }, () => simAny(stops)).map((s) => [s[1], s[2]]);
         const c = infos.reduce((acc, i) => [acc[0] + i.pos[0] / infos.length, acc[1] + i.pos[1] / infos.length], [0, 0]);
@@ -4583,11 +4670,11 @@
           if ((once && seek.questions.some((x) => x.type === q.type)) || (q.type === 'quarter' && quarterAt(spot) < 0) || (q.type !== 'places' && block && block(q))) return;
           const { bits } = simSplit(q, infos);
           if (bits < 0.05) return;
-          moves.push({ kind: 'ask', q, spot, score: bits / (road + ANSWER_MIN + cardCost(q)) });
+          moves.push({ kind: 'ask', q, spot, score: bits / (road + answerMin() + cardCost(q)) });
         });
       });
       // Термометр от текущего места в 8 сторон
-      if (!curseIs('troll')) {
+      if (!curseIs('troll') && !curseIs('uphill')) {
         thermoDists().forEach((d) => {
           for (let k = 0; k < 8; k++) {
             const ang = (k * Math.PI) / 4;
@@ -4595,7 +4682,7 @@
             const q = { type: 'thermo', a: game.at, b, d };
             const { bits } = simSplit(q, infos);
             if (bits < 0.05) continue;
-            moves.push({ kind: 'ask', q, spot: b, score: bits / (tripMinutes(game.at, b) + ANSWER_MIN + cardCost(q)) });
+            moves.push({ kind: 'ask', q, spot: b, score: bits / (tripMinutes(game.at, b) + answerMin() + cardCost(q)) });
           }
         });
       }
@@ -4648,7 +4735,8 @@
         for (const c of [...activeCurses()]) {
           if (c.id === 'tumble') while (curseOf('tumble')) handleCurse('roll');
           else if (c.id === 'agent') handleCurse('visit');
-          else if (['hangman', 'car', 'bird', 'cairn', 'lemon', 'egg', 'uturn'].includes(c.id)) { game.clock += 15; endCurse(c.id, 'sim'); }
+          else if (c.id === 'uphill' && !higherSpots(game.at, c.min).length) endCurse(c.id, 'sim');
+          else if (['hangman', 'car', 'bird', 'cairn', 'lemon', 'egg', 'uturn', 'sign', 'stairs'].includes(c.id)) { game.clock += 15; endCurse(c.id, 'sim'); }
         }
         if (!gameOn()) break;
         let did = '';

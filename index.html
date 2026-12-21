@@ -2969,7 +2969,34 @@
     function knownAnswer(question) {
       const { test } = QUESTION_TYPES[question.type];
       const answers = new Set(remainingStops().stops.map((s) => test(question, infoOf(s))));
-      return answers.size === 1 ? [...answers][0] : null;
+      const known = answers.size === 1 ? [...answers][0] : null;
+      if (known === null || !isZone()) return known;
+      // В прятках в зоне ответ известен, только если и закрашенная область вся по одну сторону вопроса:
+      // вопрос, который отрежет хоть тонкий кусок карты, задать можно
+      return mapAnswers(question).join() === String(known) ? known : null;
+    }
+    // Ответы, после которых на карте что-то останется. Пусто — если вопрос не делит карту (у автобуса территории нет)
+    let shownAreaMemo = { key: null, area: null };
+    function shownArea() {
+      const { stops } = remainingStops();
+      if (shownAreaMemo.key !== remainingMemo.key) shownAreaMemo = { key: remainingMemo.key, area: computeArea(aliveQuarters(stops)) };
+      return shownAreaMemo.area;
+    }
+    function mapAnswers(question) {
+      const type = QUESTION_TYPES[question.type];
+      const area = shownArea();
+      if (!type.region || !area) return [];
+      const left = [];
+      type.options(question).forEach((option, v) => {
+        let part = null;
+        try {
+          const region = type.region(question, v);
+          if (question.type === 'places' || v === 0) part = region ? turf.intersect(area, region) : null;
+          else part = region ? turf.difference(area, region) : area;
+        } catch (err) { part = area; }
+        if (part && turf.area(part) >= 1) left.push(v);
+      });
+      return left;
     }
 
     // Каждый вопрос (радар 2 км, термометр 1 км, ориентир «Аэропорт»…) задают один раз; вето тоже считается

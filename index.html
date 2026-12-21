@@ -3032,6 +3032,7 @@
       egg: { n: 0, real: 1, worth: 8, curse: true, name: 'Яйцо-напарник', cost: 'сбросить 2 карты', text: 'До следующего вопроса раздобудьте яйцо и берегите его. Треснет до конца партии: +45 мин прячущемуся.' },
       right: { n: 0, real: 0, worth: 7, curse: true, name: 'Только направо', cost: 'сбросить карту', text: '40 минут пешком на перекрёстках можно поворачивать только направо.' },
       urban: { n: 0, real: 1, worth: 8, curse: true, name: 'Городской исследователь', cost: 'сбросить 2 карты', text: 'До конца партии нельзя спрашивать в транспорте и на станциях метро.' },
+      metro: { n: 3, real: 2, worth: 8, curse: true, name: 'Только метро', cost: 'сбросить карту', text: '45 минут из транспорта можно только метро. Автобусы, маршрутки и канатка нельзя, пешком можно. Едете в автобусе — выйдите на следующей остановке.' },
       chalice: { n: 2, real: 1, worth: 4, curse: true, name: 'Переполненная чаша', cost: 'сбросить карту', text: 'Следующие три вопроса прячущийся выбирает из большего числа карт.' }
     };
     const HANGMAN_WORDS = 'ВЕТЕР ГОРОД УЛИЦА КАРТА РЫНОК СКВЕР ПОЕЗД БИЛЕТ ЗАМОК БЕРЕГ ПЕСОК ЛИМОН СОСНА БАШНЯ ТРОПА КОШКА ПТИЦА ВАГОН СУМКА КНИГА ОКЕАН ПИРОГ ШЛЯПА ЯКОРЬ КУБИК СТЕНА ДВЕРЬ ЗЕМЛЯ ТУМАН СВЕЧА ЗЕРНО'.split(' ');
@@ -3044,7 +3045,8 @@
       { name: 'Авлабари', pos: [41.69226, 44.81584] },
       { name: '300 Арагвинцев', pos: [41.68799, 44.82623] }
     ];
-    const TUMBLE_MIN = 5; // минут на бросок «Бесконечного броска» (было 3)
+    const TUMBLE_MIN = 5;
+    const METRO_CURSE_MIN = 45; // «Только метро» // минут на бросок «Бесконечного броска» (было 3)
     const LETTERS = 'АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ';
 
     const cardsOn = () => (seek.game && seek.game.cards) || null;
@@ -3257,6 +3259,7 @@
       const note = (text) => `<p class="text-xs leading-snug text-rose-100">${escapeHtml(text)}</p>`;
       const skip = `<button type="button" data-seek="skip" class="w-full py-1.5 text-xs text-rose-200 underline">${armedAction === 'skip' ? `Точно? Прячущийся получит ${SKIP_MIN} минут` : `Не получается: +${SKIP_MIN} мин прячущемуся`}</button>`;
       if (curse.id === 'uturn') return note('Выйдите на следующей остановке и пересядьте.') + curseBtn('done', 'Вышел') + skip;
+      if (curse.id === 'metro') return note(`Из транспорта только метро, пешком можно. Едете в автобусе — выйдите на следующей остановке. Ещё ${fmtMin(curse.until - clock)}.`) + skip;
       if (curse.id === 'right') return note(`Пешком на перекрёстках поворачивайте только направо. В тупике можно развернуться. Ещё ${fmtMin(curse.until - clock)}.`) + skip;
       if (curse.id === 'door') {
         return note(`Перед каждой посадкой в транспорт бросайте кубики, нужно 7 или больше. Ещё ${fmtMin(curse.until - clock)}.${curse.last ? ` Последний бросок: ${curse.last}.` : ''}`)
@@ -3545,15 +3548,15 @@
     }
     // Минуты от точки до каждого узла сети; последние несколько точек помним
     const reachCache = new Map();
-    function reachFrom(from) {
-      const id = `${from[0]},${from[1]}`;
+    function reachFrom(from, buses = true) {
+      const id = `${from[0]},${from[1]},${buses ? 1 : 0}`;
       if (reachCache.has(id)) return reachCache.get(id);
       const R = REACH;
       const { nodes, lines, metro, gap, near } = reachNetwork();
       let best = nodes.map((p) => reachWalk(planar(from, p)));
       for (let round = 0; round < 3; round++) {
         const next = [...best];
-        lines.forEach((stops) => stops.forEach((t) => stops.forEach((s) => {
+        if (buses) lines.forEach((stops) => stops.forEach((t) => stops.forEach((s) => {
           const v = best[s] + R.busWait + ((gap(s, t) * R.detour) / 1000 / R.busKmh) * 60;
           if (v < next[t]) next[t] = v;
         })));
@@ -3568,8 +3571,8 @@
       return best;
     }
     // Сколько минут от from до to: пешком или по сети, что быстрее
-    function reachTo(from, to) {
-      const best = reachFrom(from);
+    function reachTo(from, to, buses = true) {
+      const best = reachFrom(from, buses);
       const { nodes } = reachNetwork();
       return nodes.reduce((m, p, i) => Math.min(m, best[i] + reachWalk(planar(p, to))), reachWalk(planar(from, to)));
     }
@@ -3781,6 +3784,13 @@
         dropWorst(1);
         return cast({ until: game.clock + 40 }, CARDS.right.text);
       }
+      // Только метро: на коротких поездках почти ничего не меняет, поэтому играется, пока ищущие далеко
+      if (id === 'metro') {
+        if (spare < 1 || secretDistance(game.at) < 2500) return false;
+        dropCard(id);
+        dropWorst(1);
+        return cast({ until: game.clock + METRO_CURSE_MIN }, CARDS.metro.text);
+      }
       if (id === 'urban') {
         if (spare < 2) return false;
         dropCard(id);
@@ -3873,8 +3883,10 @@
 
     // ----- Дорога. Возвращает false, если по пути высадили картой «Разворот»
     const walkMinutes = (from, to) => Math.round(reachWalk(planar(from, to)));
-    const tripMinutes = (from, to) => (curseIs('hangman') ? walkMinutes(from, to) : travelMinutes(from, to));
-    const byTransit = (from, to) => !curseIs('hangman') && travelMinutes(from, to) < walkMinutes(from, to);
+    // Дорога с учётом проклятий: «Виселица» — только пешком, «Только метро» — без автобусов
+    const transitMinutes = (from, to) => (curseIs('metro') ? Math.round(reachTo(from, to, false)) : travelMinutes(from, to));
+    const tripMinutes = (from, to) => (curseIs('hangman') ? walkMinutes(from, to) : transitMinutes(from, to));
+    const byTransit = (from, to) => !curseIs('hangman') && transitMinutes(from, to) < walkMinutes(from, to);
     function travelToPin() {
       const { game } = seek;
       if (game.real) {
@@ -3891,7 +3903,7 @@
         const next = HIDE_STOPS.map((s) => [s[1], s[2]]).sort((p, q) => planar(p, third) - planar(q, third))[0];
         if (planar(a, b) > 1000 && planar(a, next) > 400 && planar(next, b) < planar(a, b) && secretDistance(next) > here) {
           dropCard('uturn');
-          game.clock += travelMinutes(a, next);
+          game.clock += transitMinutes(a, next);
           game.at = next;
           seek.pin = next;
           noteCard('uturn', `${CARDS.uturn.text} Вопрос не задан, ваш пин теперь здесь.`);
@@ -4051,6 +4063,7 @@
       if (isReal() && curse.id !== 'hangman') return frame(realCurseBody(curse));
       const big = 'w-full py-2.5 px-2 rounded-lg text-sm font-bold bg-rose-500 hover:bg-rose-400 text-white transition';
       let body = `<p class="text-xs leading-snug text-rose-100">${escapeHtml(card.text)}</p>`;
+      if (curse.id === 'metro') body = `<p class="text-xs leading-snug text-rose-100">Из транспорта только метро, пешком можно. Ещё ${fmtMin(curse.until - seek.game.clock)}.</p>`;
       if (curse.id === 'door') body = `<p class="text-xs leading-snug text-rose-100">Посадка в транспорт через кубики, ещё ${fmtMin(curse.until - seek.game.clock)}.</p>`;
       if (curse.id === 'troll' && planar(seek.pin, nearestBridge(seek.pin)) > BRIDGE_RADIUS) {
         body += `<button type="button" data-seek="bridge" class="${big}">Пин к ближайшему мосту</button>`;

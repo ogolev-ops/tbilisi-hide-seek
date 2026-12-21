@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hide + Seek Тбилиси (Large) — Якорные точки</title>
+  <title>Hide + Seek Тбилиси</title>
 
   <!-- Шрифт Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -198,128 +198,192 @@
     .leaflet-control-attribution a {
       color: #ff7b61 !important;
     }
+    /* ===== Интерфейс «вариант C»: телефон — карта и большая «?», компьютер — три колонки ===== */
+    :root { --u-bg: #0d1117; --u-panel: #161b22; --u-line: rgba(255,255,255,0.10); --u-txt: #e6edf3; --u-muted: #9da7b3; --u-amber: #fbbf24; --u-teal: #2dd4bf; --u-acc: #ff4b2a; --u-rose: #f43f5e; --u-vio: #a78bfa; }
+    .u-side { display: none; }
+    body { display: flex; background: #0d1117; color: #e6edf3; }
+    #toast { position: fixed; bottom: 16px; left: 50%; transform: translate(-50%, 8px); z-index: 1100; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 8px 16px; border-radius: 999px; background: rgba(22,27,34,0.95); border: 1px solid rgba(255,255,255,0.15); color: #e6edf3; font-size: 12px; font-weight: 600; pointer-events: none; opacity: 0; transition: opacity 0.2s, transform 0.2s; }
+    #toast.opacity-100 { opacity: 1; transform: translate(-50%, 0); }
+    #cardReveal, #phoneCheck { position: fixed; inset: 0; }
+    #uMain { position: relative; flex: 1; min-width: 0; height: 100vh; height: 100dvh; }
+    #uMain #map { height: 100%; min-height: 0; }
+    .u-hide { display: none !important; }
+    .u-ab { position: absolute; z-index: 1001; }
+    .u-glass { background: rgba(22,27,34,0.94); border: 1px solid var(--u-line); backdrop-filter: blur(8px); }
+    .u-pill { position: absolute; z-index: 1001; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 68px; height: 44px; border-radius: 14px; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 12px; font-size: 13px; font-weight: 600; color: var(--u-txt); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+    .u-pill .u-dot { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; }
+    .u-ic { display: inline-flex; align-items: center; gap: 5px; }
+    .u-fab { width: 44px; height: 44px; border-radius: 12px; color: var(--u-txt); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .u-fab:hover { background: #21262d; }
+    .u-chiprow { position: absolute; z-index: 1001; top: calc(max(12px, env(safe-area-inset-top)) + 52px); left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+    .u-cursechip { pointer-events: auto; height: 34px; border-radius: 10px; border: 0; background: rgba(91,33,182,0.95); display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 12px; font-weight: 600; color: #ede9fe; cursor: pointer; }
+    .u-alert { pointer-events: auto; border-radius: 10px; background: rgba(127,29,29,0.92); border: 1px solid rgba(248,113,113,0.5); color: #fecaca; font-size: 12px; line-height: 1.35; padding: 8px 10px; max-width: 420px; }
+    .u-status { position: absolute; z-index: 1001; left: 12px; bottom: calc(124px + env(safe-area-inset-bottom)); max-width: calc(100% - 110px); border-radius: 12px; padding: 8px 12px; font-size: 12px; display: flex; align-items: center; gap: 8px; color: var(--u-muted); }
+    .u-status b { color: var(--u-txt); }
+    .u-askfab { position: absolute; z-index: 1001; right: 20px; bottom: calc(32px + env(safe-area-inset-bottom)); width: 76px; height: 76px; border-radius: 38px; border: 0; background: var(--u-amber); color: #10151c; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(0,0,0,0.55); cursor: pointer; }
+    .u-askfab.cursed { background: #2e1065; color: var(--u-vio); border: 2px solid var(--u-vio); }
+    .u-searchfab { position: absolute; z-index: 1001; left: 20px; bottom: calc(40px + env(safe-area-inset-bottom)); width: 60px; height: 60px; border-radius: 30px; color: var(--u-txt); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .u-foundfab { position: absolute; z-index: 1001; left: 16px; bottom: calc(36px + env(safe-area-inset-bottom)); height: 60px; padding: 0 20px; border-radius: 30px; border: 1px solid rgba(52,211,153,0.55); background: rgba(6,78,59,0.92); color: #a7f3d0; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .u-follow { position: absolute; z-index: 1001; right: 34px; bottom: calc(124px + env(safe-area-inset-bottom)); width: 48px; height: 48px; }
+    .u-follow.on { color: #7dd3fc; border-color: rgba(56,189,248,0.5); }
+    #uSheet { position: absolute; z-index: 1004; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); max-height: calc(100% - 90px); overflow-y: auto; overscroll-behavior: contain; }
+    .u-card { border-radius: 22px; background: var(--u-panel); border: 1px solid var(--u-line); box-shadow: 0 -8px 30px rgba(0,0,0,0.5); padding: 16px; display: flex; flex-direction: column; gap: 12px; color: var(--u-txt); }
+    .u-card.tight { padding: 14px; }
+    .u-row { display: flex; align-items: center; gap: 10px; }
+    .u-h { font-size: 17px; font-weight: 800; }
+    .u-sub { font-size: 11px; color: var(--u-muted); }
+    .u-txt { margin: 0; font-size: 13px; line-height: 1.45; color: #c9d1d9; }
+    .u-q { margin: 0; font-size: 14px; line-height: 1.4; color: #fde68a; }
+    .u-warn { margin: 0; font-size: 12px; line-height: 1.4; color: #fcd34d; }
+    .u-info { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--u-muted); font-variant-numeric: tabular-nums; }
+    .u-sq { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--u-line); background: var(--u-bg); color: var(--u-txt); display: flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; }
+    .u-sq:hover { background: #21262d; }
+    .u-big { position: relative; width: 100%; min-height: 52px; border-radius: 14px; border: 0; font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; padding: 0 12px; }
+    .u-amber { background: var(--u-amber); color: #10151c; }
+    .u-amber:hover { background: #fcd34d; }
+    .u-roseb { background: var(--u-rose); color: #fff; }
+    .u-accb { background: var(--u-acc); color: #fff; }
+    .u-accb:hover { background: #e84020; }
+    .u-viob { background: var(--u-vio); color: #10151c; }
+    .u-greenb { background: #059669; color: #fff; }
+    .u-cursed { background: #2e1065; color: #ddd6fe; border: 2px solid var(--u-vio); font-size: 15px; font-weight: 700; }
+    .u-dis { background: rgba(255,255,255,0.06); color: var(--u-muted); cursor: default; }
+    .u-big:disabled { opacity: 0.45; cursor: default; }
+    .u-btn { min-height: 46px; border-radius: 12px; border: 1px solid var(--u-line); background: var(--u-bg); color: var(--u-txt); font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; padding: 6px 10px; text-align: center; text-decoration: none; }
+    .u-btn:hover { background: #21262d; }
+    .u-btn:disabled { opacity: 0.45; cursor: default; }
+    .u-btn.red { color: #fca5a5; }
+    .u-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .u-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .u-stat { border-radius: 12px; background: var(--u-bg); padding: 10px 12px; min-width: 0; }
+    .u-stat b { display: block; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .u-stat span { font-size: 11px; color: var(--u-muted); }
+    .u-cathead { display: flex; align-items: baseline; gap: 8px; border-bottom: 2px solid var(--c); padding-bottom: 4px; }
+    .u-cathead i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); align-self: center; }
+    .u-cathead b { font-size: 13px; font-weight: 700; color: var(--c); }
+    .u-cathead span { font-size: 11px; color: var(--u-muted); }
+    .u-cat { display: flex; flex-direction: column; gap: 7px; }
+    .u-tiles { display: grid; gap: 6px; padding-top: 3px; }
+    .u-tile { position: relative; height: 42px; border-radius: 10px; background: color-mix(in srgb, var(--c) 13%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); color: var(--u-txt); font-size: 12px; font-weight: 600; padding: 0 2px; cursor: pointer; font-family: inherit; }
+    .u-tile:hover { background: color-mix(in srgb, var(--c) 24%, transparent); }
+    .u-tile.on { background: var(--c); border-color: var(--c); color: #10151c; box-shadow: 0 0 0 2px var(--u-bg), 0 0 0 4px var(--c); }
+    .u-tile.rep, .u-chip.rep { border-color: var(--u-rose); background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.10) 0 4px, transparent 4px 9px); }
+    .u-tile.on.rep { background-color: var(--c); }
+    .u-tile:disabled { background: transparent; border: 1px dashed color-mix(in srgb, var(--c) 35%, transparent); color: var(--u-muted); text-decoration: line-through; cursor: default; }
+    .u-badge { position: absolute; top: -7px; right: -7px; min-width: 22px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--u-rose); color: #fff; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--u-panel); font-style: normal; }
+    .u-chips { display: flex; gap: 6px; overflow-x: auto; padding: 9px 2px 2px; margin-top: -9px; scrollbar-width: none; }
+    .u-chips.wrap { flex-wrap: wrap; overflow: visible; }
+    .u-chip { position: relative; flex-shrink: 0; height: 38px; padding: 0 12px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid var(--c); color: var(--u-txt); font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .u-chip.on { background: var(--c); color: #10151c; }
+    .u-list { display: flex; flex-direction: column; }
+    .u-lh { font-size: 12px; font-weight: 700; color: var(--u-muted); letter-spacing: 0.04em; padding-bottom: 4px; text-transform: uppercase; }
+    .u-li { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--u-line); font-size: 13px; }
+    .u-li .u-dot { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; }
+    .u-li .u-lt { color: #c9d1d9; min-width: 0; }
+    .u-li b { margin-left: auto; text-align: right; }
+    .u-li .u-tm { width: 38px; flex-shrink: 0; text-align: right; font-size: 11px; color: var(--u-muted); font-variant-numeric: tabular-nums; }
+    .u-li.new { background: color-mix(in srgb, var(--c) 10%, transparent); border-radius: 10px; padding: 9px 8px; margin: 0 -8px; }
+    .u-li .u-x { width: 30px; height: 30px; border-radius: 8px; border: 0; background: transparent; color: var(--u-muted); cursor: pointer; flex-shrink: 0; }
+    .u-note { font-size: 12px; line-height: 1.4; color: var(--u-muted); }
+    .u-cardlog { padding: 8px 0; border-bottom: 1px solid var(--u-line); font-size: 12px; line-height: 1.4; color: #c9d1d9; }
+    .u-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--u-bg); border: 1px solid var(--u-line); }
+    .u-seg button { height: 40px; border-radius: 10px; border: 0; background: transparent; color: var(--u-muted); font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .u-seg button.on { background: var(--u-txt); color: #10151c; }
+    .u-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+    .u-link { background: none; border: 0; padding: 8px 0; color: var(--u-muted); font-size: 13px; cursor: pointer; font-family: inherit; text-decoration: underline; text-underline-offset: 3px; }
+    .u-link:hover { color: var(--u-txt); }
+    /* Карточка ответа: сама закрывается через 7 секунд */
+    #uAnswer { position: absolute; z-index: 1005; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; }
+    #uAnswer .u-card { padding: 14px 16px; gap: 10px; cursor: pointer; }
+    .u-timer { height: 3px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; margin-top: -4px; }
+    .u-timer i { display: block; height: 100%; width: 100%; transform-origin: left; animation: uTimer 7s linear forwards; }
+    @keyframes uTimer { to { transform: scaleX(0); } }
+    .u-ans { font-size: 26px; font-weight: 800; line-height: 1.15; }
+    .u-tag { height: 28px; border-radius: 8px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; padding: 0 10px; font-variant-numeric: tabular-nums; }
+    .u-legend { position: absolute; z-index: 1001; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+    .u-legend span { display: flex; align-items: center; gap: 8px; color: var(--u-muted); }
+    .u-legend b { margin-left: auto; padding-left: 12px; color: var(--u-txt); font-variant-numeric: tabular-nums; }
+    .u-legend i { width: 10px; height: 10px; border-radius: 3px; }
+    /* Проклятие */
+    .hidden { display: none !important; }
+    .u-curse { border-radius: 16px; background: #23153f; border: 1px solid #7c3aed; padding: 14px; display: flex; flex-direction: column; gap: 10px; color: #ede9fe; }
+    .u-curse .u-ch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #ddd6fe; font-size: 16px; font-weight: 800; }
+    .u-curse p { margin: 0; font-size: 13px; line-height: 1.45; color: #ede9fe; }
+    .u-curse .u-small { font-size: 12px; color: #c4b5fd; }
+    .u-curse .u-skip { background: none; border: 0; color: #c4b5fd; font-size: 12px; text-decoration: underline; cursor: pointer; padding: 4px; font-family: inherit; }
+    .u-cbtn { width: 100%; min-height: 46px; border-radius: 14px; border: 0; background: var(--u-vio); color: #10151c; font-size: 15px; font-weight: 800; cursor: pointer; font-family: inherit; }
+    .u-cbtn.ghost { background: rgba(0,0,0,0.3); color: #ddd6fe; border: 1px solid rgba(167,139,250,0.4); font-weight: 700; }
+    .u-cbtn:disabled { opacity: 0.45; cursor: default; }
+    .u-dsel { margin-left: auto; flex-shrink: 0; display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: rgba(0,0,0,0.35); border: 1px solid rgba(139,92,246,0.35); }
+    .u-dsel button { height: 26px; padding: 0 8px; white-space: nowrap; border-radius: 7px; border: 0; background: transparent; color: #c4b5fd; font-size: 11px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-family: inherit; }
+    .u-dsel button.on { background: var(--u-vio); color: #10151c; }
+    .u-letters { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
+    .u-letters button { height: 32px; border-radius: 6px; border: 0; background: rgba(0,0,0,0.3); color: #ede9fe; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .u-letters button.hit { background: #059669; color: #fff; }
+    .u-letters button.miss { background: transparent; color: #6e7681; }
+    .u-word { text-align: center; font-size: 20px; font-weight: 800; letter-spacing: 0.3em; color: #fff; }
+    /* Кубики: объёмные, светлые, в лотке; грани без результата темнеют */
+    .u-tray { position: relative; border-radius: 14px; background: #160c2e; border: 1px solid rgba(139,92,246,0.35); box-shadow: inset 0 2px 10px rgba(0,0,0,0.5); overflow: hidden; perspective: 520px; display: flex; align-items: center; justify-content: center; padding-bottom: 6px; }
+    .u-slot, .u-hop, .u-tilt, .u-cube { transform-style: preserve-3d; }
+    .u-slot { position: relative; display: block; }
+    .u-hop, .u-tilt, .u-cube { position: absolute; inset: 0; }
+    .u-tilt { transform: rotateX(-58deg) rotateY(-24deg); }
+    .u-shadow { position: absolute; left: 8%; right: 8%; border-radius: 50%; background: rgba(0,0,0,0.6); filter: blur(4px); }
+    .u-core { position: absolute; inset: 1px; background: #e9e4fb; }
+    .u-face { position: absolute; inset: 0; background: linear-gradient(145deg, #f5f3ff, #ddd6fe); box-shadow: inset 0 0 0 1px #c4b5fd, inset -2px -3px 6px rgba(76,29,149,0.25); }
+    .u-face.dim { filter: brightness(0.42) saturate(1.8); }
+    .u-pip { position: absolute; border-radius: 50%; background: #4c1d95; box-shadow: inset 0 1.5px 1.5px rgba(0,0,0,0.45); }
+    @keyframes uDim { 0%, 80% { filter: none; } 100% { filter: brightness(0.42) saturate(1.8); } }
+    @keyframes uShow { 0%, 80% { opacity: 0; transform: translateY(4px); } 100% { opacity: 1; transform: none; } }
+    .u-roll { text-align: center; font-size: 13px; color: #c4b5fd; }
+    .u-roll b { font-size: 15px; }
+    /* Полноэкранные разделы: партии, «Ещё» */
+    #uView { position: fixed; inset: 0; z-index: 1040; background: var(--u-bg); display: flex; flex-direction: column; }
+    #uView .u-vhead { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--u-line); }
+    #uView .u-vbody { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; }
+    #uView .u-vinner { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .u-game { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--u-line); color: var(--u-txt); background: none; border-left: 0; border-right: 0; border-top: 0; width: 100%; text-align: left; cursor: pointer; font-family: inherit; }
+    .u-game:hover { background: rgba(255,255,255,0.03); }
+    .u-lbtn { padding: 6px 10px; border-radius: 8px; border: 0; background: transparent; color: #c9d1d9; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .u-lbtn.on { background: var(--u-acc); color: #fff; }
+    #layerSwitcher { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 52px); right: 12px; z-index: 1006; }
+    .leaflet-control-zoom { display: none; }
+    .u-hint { position: absolute; z-index: 1001; left: 50%; bottom: 18px; transform: translateX(-50%); border-radius: 10px; padding: 8px 12px; font-size: 12px; color: var(--u-muted); white-space: nowrap; pointer-events: none; }
+    .u-kbd { display: inline-flex; min-width: 18px; height: 18px; padding: 0 4px; align-items: center; justify-content: center; border-radius: 4px; border: 1px solid rgba(255,255,255,0.18); font-size: 10px; font-weight: 700; color: var(--u-muted); }
+    .u-float { position: absolute; z-index: 1004; left: 50%; transform: translateX(-50%); width: min(440px, calc(100% - 32px)); }
+    /* Компьютер: вопросы слева, ответы и проклятия справа, карта посередине */
+    @media (min-width: 1100px) {
+      body.u-play .u-left, body .u-right { display: flex; }
+      .u-side { flex-direction: column; gap: 14px; flex-shrink: 0; height: 100vh; overflow-y: auto; background: var(--u-panel); padding: 16px; box-sizing: border-box; color: var(--u-txt); }
+      .u-left { width: 360px; border-right: 1px solid var(--u-line); }
+      .u-right { width: 320px; border-left: 1px solid var(--u-line); }
+      .u-phone { display: none !important; }
+      .leaflet-control-zoom { display: block; }
+      #uAnswer { left: 50%; right: auto; transform: translateX(-50%); width: 440px; top: 16px; }
+      #layerSwitcher { top: 16px; right: 64px; }
+      .u-chiprow { top: 16px; }
+    }
+    @media (max-width: 1099px) { .u-desk { display: none !important; } #toast { bottom: calc(96px + env(safe-area-inset-bottom)); } }
   </style>
 </head>
 <body class="bg-[#0d1117] text-[#e6edf3] h-screen w-screen overflow-hidden flex">
 
-  <!-- Кнопка открытия панели на мобильных экранах -->
-  <button
-    id="mobileToggleBtn"
-    type="button"
-    class="md:hidden fixed top-3 left-3 z-[1001] flex items-center gap-2 px-3 py-2 rounded-xl bg-[#161b22]/95 border border-white/15 text-[#e6edf3] shadow-lg text-xs font-semibold backdrop-blur"
-    aria-label="Открыть панель"
-  >
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-      <path d="M4 6h16M4 12h16M4 18h16" />
-    </svg>
-    <span>Меню</span>
-  </button>
+  <!-- Компьютер: слева вопросы, справа ответы и проклятия. Телефон: только карта, остальное всплывает -->
+  <aside id="uLeft" class="u-side u-left" aria-label="Вопросы"></aside>
 
-  <!-- Левая боковая панель (~340px) -->
-  <aside
-    id="sidebar"
-    class="fixed md:static inset-y-0 left-0 z-[1002] w-[340px] max-w-[90vw] h-full bg-[#161b22] border-r border-white/10 flex flex-col shrink-0 transition-transform duration-200 ease-out -translate-x-full md:translate-x-0 shadow-2xl md:shadow-none"
-  >
-    <!-- Заголовок -->
-    <div class="p-4 border-b border-white/10 flex items-start justify-between gap-2 shrink-0">
-      <div>
-        <div class="flex items-center gap-2">
-          <span class="inline-block w-2.5 h-2.5 rounded-full bg-[#ff4b2a] shadow-[0_0_10px_#ff4b2a]"></span>
-          <h1 class="text-[15px] font-bold tracking-tight text-[#e6edf3]">Hide + Seek Тбилиси</h1>
-        </div>
-        <p id="polyStatsText" class="mt-1 text-xs text-[#8b949e]">Large • ~275.8 км² • 46 вершин</p>
-        <p id="polyDimsText" class="text-[10.5px] text-[#6e7681]">С–Ю: 16.6 км • З–В: 17.8 км</p>
-      </div>
-      <button
-        id="closeMobileBtn"
-        type="button"
-        class="md:hidden p-1.5 rounded-lg text-[#8b949e] hover:text-white hover:bg-white/10 transition"
-        aria-label="Скрыть панель"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M18 6L6 18M6 6l12 12" />
-        </svg>
-      </button>
-    </div>
-
-    <!-- Переключатель режимов и карточка СТАРТ -->
-    <div class="px-4 pt-3 pb-3 border-b border-white/10 space-y-2.5 shrink-0">
-      <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0d1117] border border-white/10" role="group" aria-label="Режим">
-        <button id="roleSimBtn" type="button">Симуляции</button>
-        <button id="roleSeekerBtn" type="button">Ищущие</button>
-        <button type="button" disabled title="Этот режим ещё в работе" class="py-2 px-1 rounded-lg text-xs font-semibold text-[#6e7681] cursor-not-allowed">Прячущийся</button>
-      </div>
-    </div>
-
-    <!-- Вкладка «Симуляции»: вы против ботов -->
-    <div id="simPanel" class="sim-only flex-1 min-h-0 overflow-y-auto custom-scroll p-4 space-y-4"></div>
-
-    <!-- Режим «Ищущие» -->
-    <div id="seekerPanel" class="seeker-only flex-1 min-h-0 overflow-y-auto custom-scroll p-4 space-y-4">
-      <div id="seekGame" class="space-y-2 rounded-xl border border-white/10 bg-[#0d1117] p-3"></div>
-
-      <div class="space-y-1.5">
-        <div class="flex items-baseline justify-between gap-2">
-          <span id="seekLeft" class="text-2xl font-bold text-teal-200 tabular-nums">—</span>
-          <span id="seekLeftPct" class="text-xs text-[#8b949e] tabular-nums"></span>
-        </div>
-        <div class="h-1.5 rounded-full bg-white/10 overflow-hidden"><div id="seekBar" class="h-full bg-teal-400"></div></div>
-        <p id="seekStops" class="text-xs text-[#c9d1d9] tabular-nums"></p>
-        <label id="seekStopsRow" class="flex items-center gap-2 py-1 text-xs text-[#c9d1d9] cursor-pointer">
-          <input id="seekStopsToggle" type="checkbox" class="w-4 h-4 accent-teal-400" />
-          Показать эти остановки на карте
-        </label>
-        <p id="seekConflict" role="alert" class="hidden text-xs leading-snug text-red-200 bg-red-500/15 border border-red-500/40 rounded-lg px-2.5 py-2"></p>
-      </div>
-
-      <div id="seekAsk" class="space-y-2.5">
-        <h2 class="text-sm font-bold text-[#e6edf3]">Новый вопрос</h2>
-        <div id="seekTypes" class="grid grid-cols-2 gap-1.5"></div>
-        <div id="seekForm" class="space-y-3"></div>
-        <p class="text-[11px] leading-snug text-[#8b949e]">Прячущийся отвечает про свою остановку, а не про место, где стоит.</p>
-      </div>
-
-      <div class="space-y-2">
-        <h2 class="text-sm font-bold text-[#e6edf3]">Ответы</h2>
-        <ol id="seekHistory" class="space-y-1.5"></ol>
-        <button id="seekResetBtn" type="button" data-seek="reset" class="w-full py-2.5 px-3 rounded-lg text-xs font-semibold border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 transition disabled:opacity-40 disabled:cursor-not-allowed">Стереть все ответы</button>
-      </div>
-
-      <div id="cardLogBox" class="hidden space-y-2">
-        <h2 class="text-sm font-bold text-[#e6edf3]">Карты прячущегося</h2>
-        <ol id="cardLog" class="space-y-1.5"></ol>
-      </div>
-      <details id="deckInfo" class="text-xs text-[#c9d1d9]">
-        <summary class="cursor-pointer py-1 font-semibold">Что в колоде</summary>
-        <p class="py-1 leading-snug">За каждый ответ прячущийся тянет карты. Бонусы времени засчитываются, если остались на руке, когда его нашли. По мотивам настольной игры Jet Lag: The Game – Hide + Seek.</p>
-        <ul id="deckList" class="space-y-1.5 leading-snug"></ul>
-      </details>
-
-      <!-- Кнопки вопроса всегда на виду -->
-      <div id="seekAction" class="sticky bottom-0 z-10"></div>
-    </div>
-  </aside>
-
-  <!-- Правая область карты -->
-  <main class="relative flex-1 min-w-0 h-screen">
+  <main id="uMain">
     <div id="map"></div>
-
-    <!-- Переключатель слоёв карты (правый верхний угол) -->
-    <div
-      id="layerSwitcher"
-      class="layer-switcher-pill fixed top-3 right-3 z-[999] flex items-center gap-1 p-1 rounded-xl"
-    >
-      <button type="button" data-layer="dark" class="layer-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition bg-[#ff4b2a] text-white shadow-md shadow-[#ff4b2a]/25">Тёмная</button>
-      <button type="button" data-layer="satellite" class="layer-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition text-[#c9d1d9] hover:text-white hover:bg-white/10">Спутник</button>
-      <button type="button" data-layer="streets" class="layer-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition text-[#c9d1d9] hover:text-white hover:bg-white/10">Улицы</button>
-      <button type="button" data-layer="osm" class="layer-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition text-[#c9d1d9] hover:text-white hover:bg-white/10">OSM</button>
+    <div id="uTop"></div>
+    <!-- Переключатель слоёв карты, открывается кнопкой со слоями -->
+    <div id="layerSwitcher" class="layer-switcher-pill u-hide flex items-center gap-1 p-1 rounded-xl">
+      <button type="button" data-layer="dark" class="layer-btn u-lbtn on">Тёмная</button>
+      <button type="button" data-layer="satellite" class="layer-btn u-lbtn">Спутник</button>
+      <button type="button" data-layer="streets" class="layer-btn u-lbtn">Улицы</button>
+      <button type="button" data-layer="osm" class="layer-btn u-lbtn">OSM</button>
     </div>
-
-    <button
-      id="seekOpenBtn"
-      type="button"
-      class="seeker-only md:hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-[999] px-5 py-3 rounded-full bg-amber-400 text-[#0d1117] text-sm font-bold shadow-2xl whitespace-nowrap"
-    >Вопрос от пина</button>
+    <div id="uBottom"></div>
+    <div id="uAnswer"></div>
+    <div id="uSheet" class="u-phone"></div>
 
     <!-- Предупреждение о загрузке тайлов / библиотек -->
     <div
@@ -328,8 +392,22 @@
     ></div>
   </main>
 
+  <aside id="uRight" class="u-side u-right" aria-label="Ход партии"></aside>
+
+  <!-- Разделы на весь экран: партии и разбор с ботами, «Ещё» -->
+  <div id="uView" class="u-hide" role="dialog" aria-modal="true">
+    <div class="u-vhead">
+      <button type="button" data-ui="back" class="u-sq" aria-label="Назад"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+      <span id="uViewTitle" class="u-h" style="font-size: 20px"></span>
+    </div>
+    <div class="u-vbody"><div class="u-vinner">
+      <div id="simPanel" class="space-y-4"></div>
+      <div id="uMore"></div>
+    </div></div>
+  </div>
+
   <!-- Сыгранная карта прячущегося -->
-  <div id="cardReveal" class="seeker-only hidden fixed inset-0 md:left-[340px] z-[1050] flex items-center justify-center p-4 bg-black/60"></div>
+  <div id="cardReveal" class="hidden fixed inset-0 z-[1050] flex items-center justify-center p-4 bg-black/60"></div>
 
   <!-- Проверка телефона перед настоящей игрой -->
   <div id="phoneCheck" role="dialog" aria-modal="true" aria-label="Проверка телефона" class="seeker-only hidden fixed inset-0 z-[1060] flex items-center justify-center p-4 bg-black/70">
@@ -490,9 +568,7 @@
 
       document.querySelectorAll('#layerSwitcher .layer-btn').forEach((btn) => {
         const isCurrent = btn.getAttribute('data-layer') === key;
-        btn.className = isCurrent
-          ? 'layer-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition bg-[#ff4b2a] text-white shadow-md shadow-[#ff4b2a]/25'
-          : 'layer-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition text-[#c9d1d9] hover:text-white hover:bg-white/10';
+        btn.className = isCurrent ? 'layer-btn u-lbtn on' : 'layer-btn u-lbtn';
       });
     }
 
@@ -537,8 +613,6 @@
 
     function rebuildTurfGeometry() {
       if (!hasTurf()) {
-        document.getElementById('polyStatsText').textContent =
-          `Large • ${polygonCoords.length} вершин (Turf.js недоступен)`;
         updateStartMarker();
         showMapWarning('Turf.js не загрузился — проверка дистанции до границы временно упрощена.');
         return;
@@ -551,24 +625,10 @@
         ];
         turfPolygon = turf.polygon([closedRingLngLat]);
 
-        updatePolygonStats();
         updateStartMarker();
       } catch (err) {
         console.error('Ошибка пересчёта геометрии:', err);
       }
-    }
-
-    function updatePolygonStats() {
-      if (!turfPolygon) return;
-      const areaKm2 = turf.area(turfPolygon) / 1e6;
-      const bbox = turf.bbox(turfPolygon);
-      const nsKm = turf.distance(turf.point([bbox[0], bbox[1]]), turf.point([bbox[0], bbox[3]]), { units: 'kilometers' });
-      const ewKm = turf.distance(turf.point([bbox[0], bbox[1]]), turf.point([bbox[2], bbox[1]]), { units: 'kilometers' });
-
-      document.getElementById('polyStatsText').textContent =
-        `Large • ~${areaKm2.toFixed(1)} км² • ${polygonCoords.length} вершин`;
-      document.getElementById('polyDimsText').textContent =
-        `С–Ю: ${nsKm.toFixed(1)} км • З–В: ${ewKm.toFixed(1)} км`;
     }
 
     function updateStartMarker() {
@@ -638,13 +698,6 @@
     // =========================================================================
     // 7. Привязка событий UI
     // =========================================================================
-    document.getElementById('mobileToggleBtn').addEventListener('click', () => {
-      document.getElementById('sidebar').classList.remove('-translate-x-full');
-    });
-
-    document.getElementById('closeMobileBtn').addEventListener('click', () => {
-      document.getElementById('sidebar').classList.add('-translate-x-full');
-    });
 
     // Русло Куры по течению (OpenStreetMap), для вопроса о береге
     const KURA_LINE = [[41.85152,44.60031],[41.85189,44.60158],[41.85189,44.60229],[41.85034,44.60749],[41.84999,44.6082],[41.84843,44.60948],[41.84799,44.61075],[41.84779,44.61663],[41.84716,44.61966],[41.84625,44.62208],[41.8466,44.62388],[41.84733,44.62465],[41.84767,44.62462],[41.84821,44.62366],[41.84893,44.62111],[41.84954,44.62075],[41.84987,44.62093],[41.85004,44.62137],[41.84999,44.62289],[41.84963,44.62486],[41.84804,44.62831],[41.84771,44.62953],[41.84719,44.63602],[41.84689,44.63801],[41.84634,44.63875],[41.84595,44.6387],[41.84415,44.63741],[41.84291,44.63683],[41.84234,44.6369],[41.84189,44.63733],[41.8416,44.63821],[41.84158,44.64037],[41.84176,44.64128],[41.842,44.64181],[41.84307,44.64252],[41.84318,44.64306],[41.84292,44.64468],[41.84221,44.64668],[41.84197,44.65305],[41.84181,44.65438],[41.84103,44.65737],[41.84117,44.658],[41.84192,44.65932],[41.84197,44.66071],[41.84078,44.66544],[41.83947,44.66823],[41.83908,44.66996],[41.83906,44.67193],[41.83989,44.67522],[41.83999,44.67621],[41.83981,44.67827],[41.83881,44.68339],[41.83869,44.6861],[41.83888,44.68784],[41.83981,44.68959],[41.83991,44.69039],[41.83985,44.69561],[41.83915,44.70046],[41.83929,44.70561],[41.83906,44.70635],[41.83824,44.70701],[41.83809,44.70803],[41.83813,44.71008],[41.83838,44.71209],[41.83868,44.71302],[41.84017,44.71536],[41.84041,44.71621],[41.84065,44.71831],[41.8405,44.71976],[41.83987,44.72316],[41.8388,44.72608],[41.83833,44.72638],[41.83768,44.72636],[41.83589,44.72563],[41.8339,44.72516],[41.83172,44.72422],[41.82765,44.72803],[41.82598,44.73028],[41.82474,44.73913],[41.82082,44.74213],[41.82013,44.74326],[41.81899,44.74911],[41.81946,44.75255],[41.82015,44.75389],[41.82033,44.75501],[41.81957,44.75764],[41.81984,44.75829],[41.82203,44.76089],[41.82289,44.7627],[41.82406,44.76592],[41.82441,44.76813],[41.82431,44.7698],[41.82311,44.77337],[41.82296,44.77717],[41.82241,44.77852],[41.82127,44.77999],[41.81818,44.78293],[41.81545,44.78488],[41.81318,44.78546],[41.81166,44.78705],[41.81062,44.78759],[41.80941,44.78778],[41.80674,44.78763],[41.80328,44.78621],[41.80153,44.78602],[41.80054,44.78641],[41.79638,44.78969],[41.79504,44.79017],[41.79368,44.79015],[41.79227,44.78977],[41.79092,44.79005],[41.78901,44.78976],[41.78758,44.79011],[41.78589,44.78932],[41.7812,44.7882],[41.77696,44.78671],[41.7754,44.78564],[41.77468,44.7846],[41.77379,44.78233],[41.77314,44.7815],[41.77098,44.78049],[41.76984,44.78038],[41.76866,44.78076],[41.76625,44.78205],[41.76344,44.78245],[41.76131,44.78222],[41.75689,44.7805],[41.75487,44.77942],[41.75365,44.7784],[41.75135,44.7754],[41.7465,44.77129],[41.7448,44.77063],[41.74286,44.77049],[41.74068,44.77092],[41.73751,44.77202],[41.73187,44.77475],[41.73001,44.7764],[41.72739,44.78009],[41.72607,44.78151],[41.72104,44.78428],[41.71582,44.78807],[41.71375,44.78905],[41.71144,44.7894],[41.70977,44.79047],[41.70775,44.79261],[41.70579,44.79408],[41.70466,44.79532],[41.70372,44.79757],[41.70215,44.80359],[41.70043,44.80719],[41.69994,44.80767],[41.6992,44.80796],[41.6964,44.80842],[41.6929,44.8083],[41.69186,44.80871],[41.68979,44.81065],[41.68905,44.81744],[41.68866,44.81888],[41.68809,44.82011],[41.68355,44.8243],[41.68316,44.82517],[41.68284,44.82805],[41.68278,44.83187],[41.68218,44.83419],[41.68152,44.83545],[41.67998,44.83662],[41.67755,44.83676],[41.67423,44.83757],[41.67327,44.838],[41.67254,44.8388],[41.67214,44.84025],[41.67036,44.85752],[41.67039,44.86014],[41.66951,44.86404],[41.66903,44.86519],[41.66824,44.86579],[41.6679,44.86642],[41.66671,44.87246],[41.66623,44.87308],[41.66476,44.87425],[41.66406,44.87588],[41.66194,44.88578],[41.66084,44.89189],[41.65905,44.89734],[41.65621,44.90355],[41.65397,44.90635],[41.65352,44.90751],[41.65325,44.90926],[41.65322,44.91407],[41.65415,44.92028],[41.65435,44.92326],[41.6539,44.92622],[41.65334,44.92754],[41.65216,44.92901],[41.6433,44.9352],[41.64197,44.93558],[41.64015,44.93527]];
@@ -1721,6 +1774,8 @@
     const thermoDists = () => (isZone() ? [...ZONE_THERMO, ...THERMO_DISTS] : THERMO_DISTS);
 
     let appRole = 'seeker';
+    // Состояние интерфейса (не сохраняется): что открыто на телефоне, карточка ответа, последний бросок кубиков
+    const ui = { sheet: null, view: null, answer: null, answerTimer: null, dice: null, seen: null, lastArea: null };
     let armedAction = null; // кнопка, ждущая второго нажатия
     let popupChangedAt = -1000;
     const newSeek = () => ({
@@ -2205,8 +2260,7 @@
         renderSeeker();
         return;
       }
-      renderGameCard();
-      renderSeekerForm();
+      renderUI();
     }
     setInterval(refreshPanel, 15000);
     setInterval(() => { if (appRole === 'seeker' && !pointerDown) checkPending(); }, 5000);
@@ -2291,7 +2345,16 @@
         const sum = dice[0] + dice[1];
         curse.last = `${dice.join(' + ')} = ${sum}`;
         if (sum < 7) curse.next = game.clock + 10;
-        showToast(sum >= 7 ? `Выпало ${sum}. Можно садиться` : `Выпало ${sum}. Ждите 10 минут или идите пешком`);
+        ui.dice = { id: 'door', values: dice, at: Date.now() };
+      } else if (action === 'doorok') {
+        curse.last = 'свои кубики: 7 или больше';
+        showToast('Можно садиться');
+      } else if (action === 'doorfail') {
+        curse.last = 'свои кубики: меньше 7';
+        curse.next = game.clock + 10;
+        showToast('Ждите 10 минут или идите пешком');
+      } else if (action === 'tumblefail') {
+        showToast('Бросайте ещё: нужно 5 или 6');
       }
     }
     function recordText() {
@@ -3009,13 +3072,10 @@
       const { question: asked } = game.pending;
       delete game.pending;
       syncClock();
-      const before = aliveQuarters(remainingStops().stops).length;
-      const question = answerQuestion(asked);
+      answerQuestion(asked);
       game.revealAnswer = true;
       saveSeek();
       renderSeeker();
-      const out = before - aliveQuarters(remainingStops().stops).length;
-      showToast(`Ответ: ${QUESTION_TYPES[question.type].label.replace('?', '')}: ${answerText(question)}${out ? `. Погасло кварталов: ${out}` : ''}${game.took ? `. Он взял ${cardCount(game.took)}` : ''}`);
       if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
       return true;
     }
@@ -3057,13 +3117,16 @@
 
     const nearestBridge = (p) => BRIDGES.reduce((best, b) => (planar(p, b) < planar(p, best) ? b : best));
     // Почему вопрос сейчас закрыт картой
+    // Проклятия, пока действуют которые, спрашивать нельзя
+    const BLOCK_CURSES = ['agent', 'hangman', 'tumble', 'car', 'bird', 'cairn', 'lemon', 'egg', 'uturn'];
+    const curseBlocked = () => gameOn() && BLOCK_CURSES.some(curseIs);
     function cardBlock(question, planning) {
       if (gameOn() && seek.game.pending && !planning) return `Ждём ответ на «${questionName(seek.game.pending.question)}». Прячущийся отвечает в течение 5 минут, пока можно ехать.`;
       const cards = cardsOn();
       const away = planning ? '' : placeBlock();
       if (away) return away;
       if (!cards || !gameOn()) return '';
-      const blocking = ['agent', 'hangman', 'tumble', 'car', 'bird', 'cairn', 'lemon', 'egg', 'uturn'].filter(curseIs);
+      const blocking = BLOCK_CURSES.filter(curseIs);
       if (blocking.length) return `Сначала снимите ${blocking.length > 1 ? 'проклятия' : 'проклятие'} ${blocking.map((id) => `«${CARDS[id].name}»`).join(', ').replace(/, ([^,]*)$/, ' и $1')}.`;
       if ((seek.game.hold || 0) > seek.game.clock) return `После «Виселицы» спрашивать можно через ${seek.game.hold - seek.game.clock} мин.`;
       if (cards.urban) {
@@ -3127,8 +3190,12 @@
         curse.rolls.push(die);
         if (game.real) curse.next = game.clock + TUMBLE_MIN;
         else game.clock += TUMBLE_MIN;
-        if (die >= 5) endCurse('tumble', `Выпало ${die}, проклятие снято. Бросков: ${curse.rolls.length}.`);
-        showToast(die >= 5 ? `Выпало ${die}! Можно спрашивать` : `Выпало ${die}, нужно 5 или 6`);
+        ui.dice = { id: 'tumble', values: [die], at: Date.now() };
+        if (die >= 5) {
+          endCurse('tumble', `Выпало ${die}, проклятие снято. Бросков: ${curse.rolls.length}.`);
+          if (ui.sheet === 'curse') ui.sheet = null;
+          flashCard({ dice: ui.dice, color: '#a78bfa', title: CARDS.tumble.name, text: `Выпало ${die}`, tone: '#6ee7b7', tags: [['проклятие снято', 'rgba(52,211,153,0.12)', '#6ee7b7']] });
+        }
       } else if (action === 'letter' && curse.id === 'hangman' && !curse.tried.includes(value)) {
         curse.tried += value;
         const word = HANGMAN_WORDS[curse.word];
@@ -3154,9 +3221,7 @@
       const wasHidden = box.classList.contains('hidden');
       box.classList.toggle('hidden', !list.length);
       if (!list.length) return;
-      const last = seek.questions[seek.questions.length - 1];
-      const answer = seek.game.revealAnswer && last && last.v !== null
-        ? `<p class="text-sm text-[#e6edf3]">${escapeHtml(QUESTION_TYPES[last.type].title(last))}: <b class="${answerColor(last)}">${escapeHtml(answerText(last))}</b></p>` : '';
+      const answer = '';
       box.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Прячущийся сыграл карту" class="w-full max-w-sm max-h-full overflow-y-auto space-y-3 rounded-2xl border border-white/15 bg-[#161b22] p-4 shadow-2xl">
         ${answer}
         <p class="text-xs font-semibold text-[#8b949e]">Прячущийся сыграл карту</p>
@@ -3168,18 +3233,6 @@
       if (wasHidden) document.getElementById('revealOk').focus();
     }
 
-    function renderCardLog() {
-      const game = cardsOn() ? seek.game : null;
-      document.getElementById('cardLogBox').classList.toggle('hidden', !game || !game.log.length);
-      if (game) {
-        document.getElementById('cardLog').innerHTML = [...game.log].reverse().map((e) =>
-          `<li class="rounded-lg border border-white/10 bg-[#0d1117] px-2.5 py-1.5 text-xs leading-snug text-[#c9d1d9]"><b class="${CARDS[e.id].curse ? 'text-rose-300' : 'text-sky-300'}">${escapeHtml(CARDS[e.id].name)}</b> <span class="text-[#8b949e] tabular-nums">${fmtMin(e.t)}</span><br/>${escapeHtml(e.text)}</li>`).join('');
-      }
-      const inDeck = Object.values(CARDS).filter((c) => deckCount(c, !seek.game || isReal()));
-      document.getElementById('deckList').innerHTML = inDeck.map((c) =>
-        `<li><b class="${c.curse ? 'text-rose-300' : c.min ? 'text-amber-300' : 'text-sky-300'}">${c.name}</b> ×${deckCount(c, !seek.game || isReal())}${c.text ? `. ${c.text}` : ''}${c.cost ? ` Условие: ${c.cost}.` : ''}</li>`).join('');
-      document.getElementById('deckInfo').classList.toggle('hidden', Boolean(seek.live && !seek.game));
-    }
     function closeReveal() {
       if (!cardsOn()) return;
       seek.game.reveal = [];
@@ -3332,24 +3385,14 @@
         saveSeek();
       }
 
-      const zone = isZone();
-      const km2 = (n) => `${zoneArea(n).toFixed(zoneArea(n) < 10 ? 2 : 0).replace('.', ',')} км²`;
-      document.getElementById('seekLeft').textContent = zone ? km2(stops.length) : `${stops.length} ост.`;
-      document.getElementById('seekLeftPct').textContent = `кварталов: ${alive.length} из ${QUARTERS.length}`;
-      document.getElementById('seekBar').style.width = `${(stops.length / candidates().length) * 100}%`;
-      document.getElementById('seekStops').textContent = alive.length && alive.length <= 7
-        ? `Остались: ${quarterNames(alive)}`
-        : zone ? `Где он может быть: ${km2(stops.length)} из ${km2(candidates().length)}` : `Возможных остановок: ${stops.length} из ${HIDE_STOPS.length}`;
-      const conflict = document.getElementById('seekConflict');
-      conflict.classList.toggle('hidden', stops.length > 0);
-      conflict.textContent = emptiedBy
-        ? `После ответа №${emptiedBy} не осталось ни одной подходящей остановки. Какой-то из ответов неверный, удалите его.`
-        : zone ? 'Все подходящие места уже обысканы. Проверьте ответы.' : 'Все подходящие остановки уже обысканы. Проверьте ответы.';
-
-      renderGameCard();
-      renderSeekerForm();
-      renderSeekerHistory();
-      renderCardLog();
+      // Новый ответ: карточка ответа на 7 секунд (на экране сразу, вживую — когда придёт)
+      const nowArea = isZone() ? zoneArea(stops.length) : stops.length;
+      if (ui.seen !== null && seek.questions.length > ui.seen && (seek.game || seek.live)) showAnswerCard(ui.lastArea, nowArea);
+      ui.seen = seek.questions.length;
+      ui.lastArea = nowArea;
+      ui.stops = stops;
+      ui.emptiedBy = emptiedBy;
+      renderUI();
       renderReveal();
       updateWatch();
       drawMe();
@@ -3533,188 +3576,528 @@
       renderSeeker();
       const [, lat, lng, name] = secretStop();
       map.setView([lat, lng], 14);
+      ui.sheet = null;
+      renderUI();
       showToast(status === 'found' ? `Нашли! ${name}${seek.game.clock === null ? '' : `, ${fmtMin(seek.game.clock)}`}` : `Загадано было: ${name}`);
-      document.getElementById('sidebar').classList.remove('-translate-x-full');
-    }
-
-    function renderGameCard() {
-      const { game, questions } = seek;
-      const card = document.getElementById('seekGame');
-      const startLabel = armedAction === 'start' ? 'Стереть ответы и начать?' : game ? 'Загадать новую' : 'Загадать остановку';
-      const startBtn = `<button type="button" data-seek="start" class="w-full py-2.5 px-3 rounded-lg text-xs font-bold bg-[#ff4b2a] hover:bg-[#e84020] text-white transition">${startLabel}</button>`;
-      if (!game) {
-        card.innerHTML = seek.live
-          ? `<p class="text-sm font-bold text-[#e6edf3]">Игра с живым прячущимся</p>
-            <p class="text-xs leading-snug text-[#c9d1d9]">Отправьте вопрос прячущемуся и отметьте здесь его ответ. Карта сама не отвечает.</p>
-            <button type="button" data-seek="start" class="w-full ${SEEK_OFF}">${armedAction === 'start' ? 'Стереть ответы и начать?' : 'Играть против карты'}</button>`
-          : `<p class="text-sm font-bold text-[#e6edf3]">Настоящая игра</p>
-            ${(() => { const d = daylightNote(); return `<p class="text-xs leading-snug ${d.warn ? 'text-amber-300 font-semibold' : 'text-sky-200'}">☀ ${d.text}</p>`; })()}
-            <p class="text-xs leading-snug text-[#c9d1d9]">Карта прячется на остановке, вы ездите по городу и ищете. Время настоящее, место с GPS, задания вживую. Остановка загадывается такая, куда отсюда можно доехать за 1 ч 15 мин.</p>
-            <button type="button" data-seek="startreal" class="w-full py-3 px-3 rounded-lg text-sm font-bold bg-[#ff4b2a] hover:bg-[#e84020] text-white transition">Поехали</button>
-            <p class="text-xs leading-snug text-[#c9d1d9]">Прятки в зоне: он прячется не на остановке, а в любом месте в 400 м от неё. Найден, если вы в 40 м.</p>
-            <button type="button" data-seek="startzone" class="w-full py-3 px-3 rounded-lg text-sm font-bold bg-[#ff4b2a] hover:bg-[#e84020] text-white transition">Прятки в зоне</button>
-            <button type="button" data-seek="dailyreal" class="w-full ${SEEK_OFF}">Задание дня: прятки в зоне</button>
-            <p class="text-[11px] leading-snug text-[#8b949e]">В задании дня у всех одно укрытие на весь день. Старт с Вокзальной площади, потом сравните время.</p>
-            <button type="button" data-seek="check" class="w-full ${SEEK_OFF}">Сначала проверить телефон</button>
-            <p class="pt-1 text-sm font-bold text-[#e6edf3]">Тренировка</p>
-            <p class="text-xs leading-snug text-[#c9d1d9]">Та же игра, не выходя из дома: время на дорогу считает карта.</p><button type="button" data-seek="start" class="w-full ${SEEK_OFF}">Сыграть на экране</button>
-            <button type="button" data-seek="startzonescreen" class="w-full ${SEEK_OFF}">Прятки в зоне на экране</button>
-            <button type="button" data-seek="dailyscreen" class="w-full ${SEEK_OFF}">Задание дня на экране</button>
-            <p class="pt-1 text-xs leading-snug text-[#c9d1d9]">Или прячется человек, а вы записываете его ответы.</p>
-            <button type="button" data-seek="live" class="w-full ${SEEK_OFF}">Прячется человек</button>
-            ${historyButtons()}
-            ${gamesStatusHtml()}`;
-        return;
-      }
-      const score = `Вопросов: ${questions.length} • Пустых поисков: ${game.searches.length}`;
-      if (game.status === 'play') {
-        const last = questions[questions.length - 1];
-        card.innerHTML = `
-          <p class="flex items-baseline justify-between gap-2"><span class="text-sm font-bold text-[#e6edf3]">${game.practice ? 'Пробная прогулка' : game.daily ? `Задание дня ${game.daily.slice(8)}.${game.daily.slice(5, 7)}` : 'Остановка загадана'}</span><b class="text-base text-amber-300 tabular-nums">${fmtMin(game.clock)}</b></p>
-          <p class="text-xs text-[#c9d1d9] tabular-nums">${score}</p>
-          ${game.start ? `<p class="text-xs text-[#c9d1d9]">Старт: метро «${escapeHtml(game.start)}»</p>` : ''}
-          ${game.cards ? `<p class="text-xs text-sky-200 tabular-nums">Карт у прячущегося: ${game.cards.hand.length} из ${game.cards.limit}</p>` : ''}
-          ${last ? `<p class="text-xs text-[#c9d1d9]">${escapeHtml(QUESTION_TYPES[last.type].title(last))}: <b class="${answerColor(last)}">${escapeHtml(answerText(last))}</b></p>` : ''}
-          ${game.took ? `<p class="text-xs text-rose-200">За последний ответ он взял ${cardCount(game.took)}</p>` : ''}
-          ${(game.carry || []).map((id) => `<button type="button" data-seek="lost" data-value="${id}" class="w-full ${SEEK_OFF}">${CARDS[id].name}: ${armedAction === `lost-${id}` ? `точно? +${LOST_MIN} мин прячущемуся` : 'не уберёг'}</button>`).join('')}
-          ${game.extra ? `<p class="text-xs text-amber-200 tabular-nums">Штрафы: +${fmtMin(game.extra)}</p>` : ''}
-          <p class="text-[11px] leading-snug text-[#8b949e]">${game.real
-            ? `${isZone() ? 'Он в 400 м от одной из остановок. Увидите его в 40 м, нажмите «Нашёл».' : 'Он стоит на остановке. Доедете до неё, нажмите «Он здесь?».'} ${escapeHtml(gpsNote || (meNow() ? `GPS работает, точность ${Math.round(me.acc)} м.` : ''))}`
-            : isZone() ? 'Прячущийся в 400 м от одной из остановок. Зону карта не объявляет: проверяйте вопросами, потом ищите.' : 'Прячущийся ждёт у своей остановки. Зону карта не объявляет: проверяйте вопросами, потом ищите.'}</p>
-          ${game.real ? `<button type="button" data-seek="pause" class="w-full ${SEEK_OFF}">${game.pausedAt ? 'Продолжить' : 'Пауза'}</button>` : ''}
-          <button type="button" data-seek="giveup" class="w-full ${SEEK_OFF}">${armedAction === 'giveup' ? 'Точно показать ответ?' : 'Сдаться'}</button>`;
-        return;
-      }
-      card.innerHTML = `
-        <p class="text-sm font-bold ${game.status === 'found' ? 'text-emerald-300' : 'text-amber-300'}">${game.status === 'found' ? 'Нашли' : 'Вы сдались'}${game.clock === null ? '' : ` • ${fmtMin(game.clock)}`}</p>
-        ${game.cards ? `<p class="text-xs text-amber-200 tabular-nums">Бонусы прячущегося: +${fmtMin(game.bonus)}. Итог: <b>${fmtMin(game.clock + game.bonus)}</b></p>
-        <p class="text-xs leading-snug text-[#c9d1d9]">Осталось на руке: ${game.cards.hand.length ? escapeHtml(game.cards.hand.map((id) => CARDS[id].name).join(', ')) : 'ничего'}</p>` : ''}
-        <p class="text-xs text-[#e6edf3]">${escapeHtml(secretStop()[3])}</p>
-        <p class="text-xs text-[#c9d1d9] tabular-nums">${score}</p>
-        <button type="button" data-seek="record" class="w-full ${SEEK_OFF}">Скопировать запись для разбора</button>
-        ${historyButtons()}
-            ${gamesStatusHtml()}
-        <button type="button" data-seek="reset" class="w-full ${SEEK_OFF}">${armedAction === 'reset' ? 'Точно стереть партию?' : 'Новая партия'}</button>`;
     }
 
     const SEEK_BTN = 'py-2.5 px-2 rounded-lg text-xs font-semibold border transition ';
     const SEEK_ON = SEEK_BTN + 'bg-teal-500/20 border-teal-400/60 text-teal-200';
     const SEEK_OFF = SEEK_BTN + 'bg-[#0d1117] border-white/10 text-[#c9d1d9] hover:bg-white/10';
 
-    function renderSeekerForm() {
+    // =========================================================================
+    // 7б. Интерфейс (вариант C, декабрь 2026). Телефон: карта на весь экран, большая «?», всё остальное
+    // всплывает карточками. Компьютер (от 1100 px): вопросы слева, ход партии справа, карта посередине.
+    // Логика игры прежняя: кнопки шлют те же действия data-seek
+    // =========================================================================
+    const CAT_COLORS = ['#fdba74', '#fcd34d', '#a3b1c6', '#6ee7b7', '#c4b5fd'];
+    const colorOf = (type) => CAT_COLORS[categoryOf(type)] || '#9da7b3';
+    const TILE_NAMES = { bus: 'Автобус', quarter: 'Квартал', metro: 'Метро', bank: 'Берег', height: 'Высота', landmark: 'Ориентир', river: 'Кура', compass: 'Сторона' };
+    const SET_NAMES = { universities2: 'Вузы', malls: 'ТЦ', parks: 'Парки' };
+    const deskMQ = window.matchMedia('(min-width: 1100px)');
+    const isDesk = () => deskMQ.matches;
+    const uiMode = () => storageGet('hs_mode') || (isDesk() ? 'screen' : 'real');
+    const ownDice = () => storageGet('hs_dice') === 'own';
+    const fmtClock = (m) => (m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${String(m % 60).padStart(2, '0')}`);
+    const fmtKm2 = (a) => `${a.toFixed(a < 10 ? 2 : 0).replace('.', ',')} км²`;
+    const ICONS = {
+      layers: '<path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/>',
+      locate: '<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+      search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
+      ask: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5h.01"/>',
+      clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      curse: '<path d="M12 22c4 0 7-2.7 7-6.6 0-3.6-2.6-5.6-4-8.4-.6 2-1.6 3-3 3.6C12 7 11 4.5 8.5 2c.4 3.6-3.5 6.6-3.5 11.4C5 19.3 8 22 12 22z"/>',
+      back: '<path d="m15 18-6-6 6-6"/>', close: '<path d="M18 6 6 18M6 6l12 12"/>', next: '<path d="m9 6 6 6-6 6"/>',
+      flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>', die: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01"/>',
+      phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'
+    };
+    const uIcon = (name, size = 18, color = 'currentColor') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+    const uBadge = (m) => (m > 1 ? `<i class="u-badge">×${m}</i>` : '');
+    const ansTone = (q) => (q.type === 'places' || q.v === null ? '#fcd34d' : q.v === 0 ? '#6ee7b7' : '#fca5a5');
+    const catCost = (ci) => (cardsOn() ? `тянет ${CATEGORIES[ci].draw[0]} · оставляет ${CATEGORIES[ci].draw[1]}` : '');
+
+    // ----- Доска вопросов: все вопросы сразу, расстояния радара и термометра — прямо плитками
+    function boardTiles(ci) {
+      const pin = seek.pin;
+      const tile = (type, field, value, label, q) => ({ type, field, value, label, mult: q ? repeatMult(q) : typeMult(type) });
+      const cat = CATEGORIES[ci];
+      if (cat.types[0] === 'radar') return radarRadii().map((r) => tile('radar', 'r', r, fmtKm(r), { type: 'radar', p: pin, r }));
+      if (cat.types[0] === 'thermo') return thermoDists().map((d) => tile('thermo', 'd', d, fmtKm(d), { type: 'thermo', a: pin, b: pin, d }));
+      if (cat.types[0] === 'places') return Object.entries(PLACE_SETS).filter(([, x]) => !x.legacy).map(([k, x]) => tile('places', 'set', k, SET_NAMES[k] || x.name, { type: 'places', p: pin, set: k }));
+      return cat.types.map((t) => tile(t, '', '', TILE_NAMES[t] || QUESTION_TYPES[t].label));
+    }
+    const isDraftTile = (t) => seek.draft.type === t.type && (!t.field || String(seek.draft[t.field]) === String(t.value));
+    function boardHtml(desk) {
+      const cards = cardsOn();
+      return CATEGORIES.map((cat, ci) => {
+        const tiles = boardTiles(ci);
+        const closed = gameOn() && cards && cards.memory && cards.off === ci;
+        const cols = ci === 0 ? 5 : ci === 1 ? Math.min(6, tiles.length) : 4;
+        const cells = tiles.map((t) => {
+          const once = QUESTION_TYPES[t.type].once && seek.questions.some((q) => q.type === t.type && q.v !== null);
+          const on = desk && isDraftTile(t);
+          return `<button type="button" class="u-tile${on ? ' on' : ''}${t.mult > 1 ? ' rep' : ''}" style="--c: ${CAT_COLORS[ci]}" data-seek="pick" data-value="${t.type}|${t.field}|${t.value}" ${closed || once ? 'disabled' : ''} aria-pressed="${on}">${escapeHtml(t.label)}${uBadge(t.mult)}</button>`;
+        }).join('');
+        return `<div class="u-cat"><div class="u-cathead" style="--c: ${CAT_COLORS[ci]}"><i></i><b>${cat.name}</b><span>${closed ? 'закрыто «Дырявой памятью»' : catCost(ci)}</span></div><div class="u-tiles" style="grid-template-columns: repeat(${cols}, minmax(0, 1fr))">${cells}</div></div>`;
+      }).join('');
+    }
+
+    // Сколько останется при «да» и при «нет» (прятки в зоне, вопросы с двумя ответами)
+    function yesNoLeft(question) {
+      const type = QUESTION_TYPES[question.type];
+      if (!isZone() || !ui.stops || type.options(question).length !== 2 || !draftReady(true)) return null;
+      let yes = 0;
+      ui.stops.forEach((s) => { if (type.test(question, infoOf(s)) === 0) yes += 1; });
+      return { yes: zoneArea(yes), no: zoneArea(ui.stops.length - yes), labels: type.options(question) };
+    }
+
+    // ----- Карточка вопроса: что спросим, чего это стоит, кнопка «Задать»
+    function setupHtml(desk) {
       const { draft } = seek;
       const type = QUESTION_TYPES[draft.type];
-      document.getElementById('seekTypes').innerHTML = Object.entries(QUESTION_TYPES).map(([key, t]) =>
-        `<button type="button" data-seek="type" data-value="${key}" aria-pressed="${key === draft.type}" class="${key === draft.type ? SEEK_ON : SEEK_OFF}${gameOn() && cardsOn() && cardsOn().memory && cardsOn().off === categoryOf(key) ? ' opacity-40 line-through' : ''}${multCls(typeMult(key))}">${t.label}${cardsOn() && CATEGORIES[categoryOf(key)].draw[1] > 1 ? ' • 2 карты' : ''}${multChip(typeMult(key))}</button>`).join('')
-        + (isZone() ? '<button type="button" disabled class="' + SEEK_OFF + ' opacity-40 cursor-not-allowed">Фото • скоро</button>' : '');
-
-      const optionMult = (field, value) => repeatMult({ ...currentQuestion(), [field]: value });
-      const choice = (field, items, cols) => `<div class="grid ${cols} gap-1.5">${items.map(([value, label]) =>
-        `<button type="button" data-seek="${field}" data-value="${value}" aria-pressed="${String(value) === String(draft[field])}" class="${String(value) === String(draft[field]) ? SEEK_ON : SEEK_OFF}${multCls(optionMult(field, value))}">${label}${multChip(optionMult(field, value))}</button>`).join('')}</div>`;
-      const choices = {
-        radar: () => choice('r', radarRadii().map((r) => [r, fmtKm(r)]), isZone() ? 'grid-cols-4' : 'grid-cols-3'),
-        thermo: () => choice('d', thermoDists().map((d) => [d, fmtKm(d)]), isZone() ? 'grid-cols-5' : 'grid-cols-4'),
-        landmark: () => choice('lm', Object.entries(LANDMARKS).map(([k, l]) => [k, l.name]), 'grid-cols-2'),
-        compass: () => choice('ax', [['ns', 'Север – юг'], ['ew', 'Запад – восток']], 'grid-cols-2'),
-        places: () => choice('set', Object.entries(PLACE_SETS).filter(([, s]) => !s.legacy).map(([k, s]) => [k, s.name]), 'grid-cols-2')
+      const ci = categoryOf(draft.type);
+      const color = CAT_COLORS[ci];
+      const question = currentQuestion();
+      const sub = {
+        landmark: () => Object.entries(LANDMARKS).map(([k, l]) => ['lm', k, l.name]),
+        compass: () => [['ax', 'ns', 'Север – юг'], ['ax', 'ew', 'Запад – восток']],
+        radar: () => (desk ? null : radarRadii().map((r) => ['r', r, fmtKm(r)])),
+        thermo: () => (desk ? null : thermoDists().map((d) => ['d', d, fmtKm(d)]))
       }[draft.type];
-      const options = choices ? choices() : '';
+      const subList = sub ? sub() : null;
+      const chips = subList ? `<div class="u-chips${draft.type === 'landmark' || draft.type === 'compass' ? ' wrap' : ''}">${subList.map(([f, v, l]) => {
+        const m = repeatMult({ ...question, [f]: v });
+        return `<button type="button" class="u-chip${String(draft[f]) === String(v) ? ' on' : ''}${m > 1 ? ' rep' : ''}" style="--c: ${color}" data-seek="${f}" data-value="${v}">${escapeHtml(l)}${uBadge(m)}</button>`;
+      }).join('')}</div>` : '';
+      const head = `<div class="u-row">${desk ? '' : `<button type="button" data-ui="pick" class="u-sq" aria-label="Назад к вопросам">${uIcon('back')}</button>`}
+        <div style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 16px; font-weight: 800; color: ${color}">${escapeHtml(questionName(question))}</span><span class="u-sub">${catCost(ci)}</span></div>
+        ${desk ? '' : `<button type="button" data-ui="close" class="u-sq" style="margin-left: auto" aria-label="Закрыть">${uIcon('close')}</button>`}</div>`;
       const blocked = blockReason();
-      const blockNote = blocked ? `<p class="text-xs leading-snug text-amber-300">${escapeHtml(blocked)}</p>` : '';
-
-      // У «Что ближе?» часть ответов уже невозможна: показываем, какие остались
+      const cursed = curseBlocked();
+      const askText = draftReady(true) ? `<p class="u-q">${escapeHtml(type.ask(question).split('\n')[0])}</p>` : '';
       let possible = '';
-      if (draft.type === 'places' && seek.questions.length) {
-        const q = currentQuestion();
-        const open = new Set(remainingStops().stops.map((s) => type.test(q, infoOf(s))));
-        const names = type.options(q).filter((_, v) => open.has(v));
-        if (names.length > 1 && names.length < type.options(q).length) possible = `<p class="text-xs leading-snug text-[#e6edf3]">Ещё возможны: ${escapeHtml(names.join(', '))}</p>`;
+      if (draft.type === 'places' && seek.questions.length && ui.stops) {
+        const open = new Set(ui.stops.map((s) => type.test(question, infoOf(s))));
+        const names = type.options(question).filter((_, v) => open.has(v));
+        if (names.length > 1 && names.length < type.options(question).length) possible = `<p class="u-txt">Ещё возможны: ${escapeHtml(names.join(', '))}</p>`;
       }
-
-      const pinBlock = `
-        <div class="space-y-1.5">
-          <div class="flex items-baseline justify-between gap-2 text-xs">
-            <span class="font-semibold text-amber-300">Ваш пин</span>
-            <span class="text-[#8b949e] tabular-nums">${fmtPoint(seek.pin)}</span>
-          </div>
-          <p class="text-[11px] leading-snug text-[#8b949e]">${isReal() && gameOn() ? 'Пин идёт за вами. Нажмите на карту, чтобы примерить вопрос из другого места.' : 'Нажмите на карту или перетащите пин. Вопрос задаётся от него.'}</p>
-          <div class="grid grid-cols-2 gap-1.5">
-            <button type="button" data-seek="locate" class="${SEEK_OFF}">Моё место</button>
-            <button type="button" data-seek="tostart" class="${SEEK_OFF}">На старт</button>
-          </div>
-        </div>`;
-
+      const yn = yesNoLeft(question);
+      const split = yn && !desk ? `<div class="u-info"><span><b style="color: #6ee7b7">${escapeHtml(yn.labels[0])}</b> → ${fmtKm2(yn.yes)}</span><span><b style="color: #fca5a5">${escapeHtml(yn.labels[1])}</b> → ${fmtKm2(yn.no)}</span></div>` : '';
       let thermo = '';
       if (draft.type === 'thermo') {
         const dist = draft.a ? map.distance(draft.a, seek.pin) : 0;
         const live = gameOn() && isReal();
         const hint = !draft.a
-          ? (live ? `Запомните начало. Когда отъедете от него на ${fmtKm(draft.d)}, вопрос задастся сам.` : 'Запомните, откуда выезжаете, потом передвиньте пин туда, куда приехали.')
-          : live
-            ? `Начало запомнено. Вопрос задастся сам, когда отъедете на ${fmtKm(draft.d)}, сейчас ${fmtKm(dist)}.`
-            : dist < draft.d - 2
-              ? `Начало запомнено. Передвиньте пин на ${fmtKm(draft.d)}, сейчас ${fmtKm(dist)}. Дальше пин не уйдёт.`
-              : `От начала до пина ровно ${fmtKm(draft.d)}.`;
-        thermo = `<div class="space-y-1.5"><p class="text-xs leading-snug text-[#e6edf3]">${hint}</p>
-          <button type="button" data-seek="mark" class="w-full ${draft.a ? SEEK_OFF : SEEK_ON}">${draft.a ? 'Перенести начало к пину' : 'Запомнить начало здесь'}</button></div>`;
+          ? (live ? `Запомните начало. Когда отъедете на ${fmtKm(draft.d)}, вопрос задастся сам.` : 'Запомните, откуда выезжаете, потом передвиньте пин туда, куда приехали.')
+          : live ? `Начало запомнено. Вопрос задастся сам, когда отъедете на ${fmtKm(draft.d)}, сейчас ${fmtKm(dist)}.`
+            : dist < draft.d - 2 ? `Начало запомнено. Передвиньте пин на ${fmtKm(draft.d)}, сейчас ${fmtKm(dist)}. Дальше пин не уйдёт.` : `От начала до пина ровно ${fmtKm(draft.d)}.`;
+        thermo = `<p class="u-txt">${escapeHtml(hint)}</p><button type="button" data-seek="mark" class="u-btn">${draft.a ? 'Перенести начало к пину' : 'Запомнить начало здесь'}</button>`;
       }
-
-      const question = currentQuestion();
-      const boxed = (inner) => `<div class="space-y-1.5 rounded-xl border border-amber-400/40 bg-[#2a2415] p-2.5 shadow-2xl">${inner}</div>`;
-      const askText = draftReady(true) ? `<p class="max-h-24 overflow-y-auto text-xs leading-snug text-amber-100">${escapeHtml(type.ask(question).split('\n')[0])}</p>` : '';
-      let answer = '';
+      let action = '';
       if (gameOn()) {
-        const road = roadMinutes();
         const ready = draftReady();
+        const road = roadMinutes();
         const doors = curseIs('door') && byTransit(seek.game.at, seek.pin) ? 'от ' : '';
-        const deal = ready && cardsOn() ? drawFor(question) : null;
-        const dealText = deal ? `Прячущийся возьмёт ${cardCount(deal.keep * deal.rounds)} (лучшие из ${deal.draw * deal.rounds})` : '';
-        const askLabel = seek.game.real ? 'Спросить отсюда' : `Спросить • ${doors}${fmtMin(road + ANSWER_MIN)}`;
-        const askBtn = !ready ? '' : `
-          <button type="button" data-seek="ask" class="relative w-full py-2.5 px-2 rounded-lg text-sm font-bold ${deal && deal.rounds > 1 ? 'bg-rose-500 hover:bg-rose-400 text-white' : 'bg-amber-400 hover:bg-amber-300 text-[#0d1117]'} transition">${askLabel}${multChip(deal ? deal.rounds : 1)}</button>
-          <p class="text-[11px] leading-snug text-[#c9d1d9] tabular-nums">${road && !seek.game.real ? `Дорога ${doors}${road} мин + ответ ${ANSWER_MIN} мин. ` : ''}${dealText}</p>`;
+        const deal = cardsOn() ? drawFor(question) : null;
+        const info = [];
+        if (!seek.game.real && (ready || cursed)) info.push(`${uIcon('clock', 13)} дорога ${doors}${road} + ответ ${ANSWER_MIN} мин`);
+        if (deal && (ready || cursed)) info.push(`<span style="color: ${deal.rounds > 1 ? '#fda4af' : '#9da7b3'}">${deal.keep * deal.rounds} ${deal.keep * deal.rounds === 1 ? 'карта' : 'карты'} из ${deal.draw * deal.rounds}</span>`);
+        let btn;
+        if (cursed) btn = `<button type="button" data-ui="curse" class="u-big u-cursed">${uIcon('curse')}Сначала снимите проклятие</button>`;
+        else if (ready) btn = `<button type="button" data-seek="ask" class="u-big ${deal && deal.rounds > 1 ? 'u-roseb' : 'u-amber'}">${seek.game.real ? 'Спросить отсюда' : 'Задать'}${desk ? ' <span style="opacity: .6; font-weight: 600">↵</span>' : ''}${uBadge(deal ? deal.rounds : 1)}</button>`;
+        else btn = `<button type="button" class="u-big u-dis" disabled>Задать</button>`;
         const away = seek.game.real ? placeBlock() : '';
-        const nextSearch = Math.max(0, (seek.game.nextSearch || 0) - seek.game.clock);
-        const realExtra = !seek.game.real ? '' : `${away ? `<p class="text-xs leading-snug text-amber-300">${escapeHtml(away)}</p>` : ''}
-          ${seek.follow === false ? `<div class="grid grid-cols-2 gap-1.5"><button type="button" data-seek="locate" class="${SEEK_OFF}">Пин ко мне</button>
-            <a href="https://www.google.com/maps/dir/?api=1&destination=${seek.pin.join(',')}&travelmode=transit" target="_blank" rel="noopener" class="block text-center ${SEEK_OFF}">Маршрут</a></div>` : ''}
-          <button type="button" data-seek="search" ${away || nextSearch ? 'disabled' : ''} class="w-full ${SEEK_OFF} disabled:opacity-40">${nextSearch ? `Проверка снова через ${nextSearch} мин` : isZone() ? `Нашёл! Он в ${ZONE_FOUND} м от меня` : `Он здесь, в ${REAL_RADIUS} м от меня?`}</button>`;
-        answer = boxed(`${curseBox()}${askText}${askBtn}${realExtra}
-          ${seek.game.real ? '' : `<button type="button" data-seek="search" class="w-full ${SEEK_OFF}">Искать в ${searchRadius()} м от пина • ${doors}${fmtMin(road + searchMin())}</button>`}`);
-      } else if (draftReady()) {
-        answer = boxed(`${askText}
-          <button type="button" data-seek="copy" class="w-full ${SEEK_OFF}">Скопировать вопрос</button>
-          <div class="grid grid-cols-2 gap-1.5">
-            ${type.options(question).map((label, v) => `<button type="button" data-seek="answer" data-value="${v}" class="py-2.5 px-2 rounded-lg text-xs font-bold text-white transition ${question.type === 'places' ? 'bg-violet-700 hover:bg-violet-600' : v === 0 ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-red-600 hover:bg-red-500'}">${escapeHtml(label)}</button>`).join('')}
-          </div>`);
+        const real = !seek.game.real ? '' : `${away ? `<p class="u-warn">${escapeHtml(away)}</p>` : ''}${seek.follow === false ? `<div class="u-grid2"><button type="button" data-seek="locate" class="u-btn">Пин ко мне</button><a href="https://www.google.com/maps/dir/?api=1&destination=${seek.pin.join(',')}&travelmode=transit" target="_blank" rel="noopener" class="u-btn">Маршрут</a></div>` : ''}`;
+        action = `${info.length ? `<div class="u-info">${info.map((x) => `<span class="u-ic">${x}</span>`).join('')}</div>` : ''}${btn}${real}`;
+      } else if (seek.live && !seek.game && draftReady()) {
+        action = `<button type="button" data-seek="copy" class="u-btn">Скопировать вопрос</button>
+          <div class="u-grid2">${type.options(question).map((label, v) => `<button type="button" data-seek="answer" data-value="${v}" class="u-btn" style="border-color: ${question.type === 'places' ? '#7c3aed' : v === 0 ? '#059669' : '#dc2626'}">${escapeHtml(label)}</button>`).join('')}</div>`;
       }
-      document.getElementById('seekForm').innerHTML = options + possible + blockNote + pinBlock + thermo;
-      document.getElementById('seekAction').innerHTML = answer;
-      const asking = isAsking();
-      document.getElementById('seekAsk').classList.toggle('hidden', !asking);
-      document.getElementById('seekAction').classList.toggle('hidden', !asking);
+      const reason = blocked && !cursed && !(draft.type === 'thermo' && !draft.a) ? `<p class="u-warn">${escapeHtml(blocked)}</p>` : '';
+      return `${head}${chips}${askText}${possible}${reason}${split}${thermo}${action}`;
     }
 
-    function renderSeekerHistory() {
-      document.getElementById('seekHistory').innerHTML = seek.questions.length
-        ? seek.questions.map((q, i) => {
-          return `<li class="flex items-center gap-2 rounded-lg border border-white/10 bg-[#0d1117] pl-2.5 pr-1 py-1">
-            <span class="text-xs text-[#8b949e] tabular-nums">${i + 1}</span>
-            <span class="min-w-0 flex-1 text-xs text-[#e6edf3]">${escapeHtml(QUESTION_TYPES[q.type].title(q))}${q.swapped ? ' <span class="text-sky-300">(подмена)</span>' : ''}<br/><b class="${answerColor(q)}">${escapeHtml(answerText(q))}</b></span>
-            ${seek.game ? '' : `<button type="button" data-seek="remove" data-value="${i}" aria-label="Удалить вопрос ${i + 1}" class="w-9 h-9 rounded-lg text-[#8b949e] hover:text-white hover:bg-white/10">✕</button>`}
-          </li>`;
-        }).join('')
-        : '<li class="text-xs text-[#8b949e]">Пока ни одного ответа: прячущийся может быть где угодно.</li>';
-      const few = aliveQuarters(remainingStops().stops).length <= 3;
-      const toggle = document.getElementById('seekStopsToggle');
-      toggle.checked = seek.showStops || few;
-      toggle.disabled = few;
-      // В прятках в зоне возможные места не показываем: где он может быть, решают ищущие
-      document.getElementById('seekStopsRow').classList.toggle('hidden', isZone());
-      const resetBtn = document.getElementById('seekResetBtn');
-      resetBtn.textContent = armedAction === 'reset' ? 'Точно стереть все ответы?' : 'Стереть все ответы';
-      resetBtn.disabled = !seek.questions.length && !seek.game;
-      resetBtn.classList.toggle('hidden', gameOn());
+    // ----- «Он здесь?» / «Нашёл»
+    function searchHtml(desk) {
+      const g = seek.game;
+      const real = isReal();
+      const zone = isZone();
+      const away = real ? placeBlock() : '';
+      const wait = Math.max(0, (g.nextSearch || 0) - g.clock);
+      const title = real && zone ? 'Нашли его?' : 'Он здесь?';
+      const text = real
+        ? (zone ? `Нажмите, если видите его, он в ${ZONE_FOUND} м от вас. Если нет — следующая проверка через 5 минут.` : `Он стоит на остановке. Вы в ${REAL_RADIUS} м от неё?`)
+        : `Обыскать ${searchRadius()} м вокруг пина: дорога ${roadMinutes()} мин и ${searchMin()} мин на поиск. Если его нет, время всё равно уйдёт.`;
+      const label = wait ? `Проверка снова через ${wait} мин` : real && zone ? 'Нашёл' : `Искать • ${fmtMin(roadMinutes() + searchMin())}`;
+      return `<div class="u-row"><span class="u-h">${title}</span><button type="button" data-ui="close" class="u-sq" style="margin-left: auto" aria-label="Закрыть">${uIcon('close')}</button></div>
+        <p class="u-txt">${escapeHtml(text)}</p>${away ? `<p class="u-warn">${escapeHtml(away)}</p>` : ''}
+        <button type="button" data-seek="search" class="u-big ${real && zone ? 'u-greenb' : 'u-amber'}" ${away || wait ? 'disabled' : ''}>${real && zone ? uIcon('flag', 20) : uIcon('search', 20)}${label}</button>`;
+    }
+
+    // ----- Кубики: объёмные, катятся по лотку, результат сверху, остальные грани темнеют
+    const DIE_PIPS = { 1: [[50, 50]], 2: [[28, 28], [72, 72]], 3: [[28, 28], [50, 50], [72, 72]], 4: [[28, 28], [72, 28], [28, 72], [72, 72]], 5: [[28, 28], [72, 28], [50, 50], [28, 72], [72, 72]], 6: [[28, 26], [72, 26], [28, 50], [72, 50], [28, 74], [72, 74]] };
+    const DIE_FACES = [[1, ''], [6, 'rotateY(180deg)'], [3, 'rotateY(90deg)'], [4, 'rotateY(-90deg)'], [2, 'rotateX(90deg)'], [5, 'rotateX(-90deg)']];
+    const DIE_TOP = { 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 2: [-90, 0], 5: [90, 0] };
+    function dieHtml(value, i, n, roll, S) {
+      const [x, y] = DIE_TOP[value];
+      const end = `rotateX(${x + 90 + 720}deg) rotateY(${y + 1080}deg)`;
+      const age = roll ? (Date.now() - roll.at) / 1000 : 99;
+      const dur = 1.4 + i * 0.15;
+      const moving = age < dur + 0.5;
+      const dx = n === 1 ? -40 : i === 0 ? -44 : 40;
+      const key = roll ? `u${roll.at}_${i}` : '';
+      const delay = `-${Math.max(0, age).toFixed(2)}s`;
+      const css = moving ? `<style>@keyframes ${key}r{from{transform:rotateX(90deg) rotateY(0deg)}to{transform:${end}}}
+        @keyframes ${key}h{0%{transform:translate3d(${dx}px,-12px,0)}30%{transform:translate3d(${Math.round(dx * 0.45)}px,0,0)}48%{transform:translate3d(${Math.round(dx * 0.2)}px,-9px,0)}66%{transform:translate3d(${Math.round(dx * 0.06)}px,0,0)}80%{transform:translate3d(0,-3px,0)}100%{transform:none}}
+        @keyframes ${key}s{0%{transform:translateX(${dx}px) scale(.6);opacity:.4}30%{transform:translateX(${Math.round(dx * 0.45)}px) scale(1);opacity:1}48%{transform:translateX(${Math.round(dx * 0.2)}px) scale(.7);opacity:.6}66%,100%{transform:none;opacity:1}}</style>` : '';
+      const p = S * 0.18;
+      const faces = DIE_FACES.map(([f, tf]) => {
+        const dim = roll && f !== value;
+        const anim = dim && moving ? `animation: uDim ${dur + 0.4}s ${delay} both;` : '';
+        return `<span class="u-face${dim && !moving ? ' dim' : ''}" style="border-radius: ${S * 0.2}px; transform: ${tf} translateZ(${S / 2}px); ${anim}">${DIE_PIPS[f].map(([px, py]) => `<i class="u-pip" style="left: ${px}%; top: ${py}%; width: ${p}px; height: ${p}px; margin: -${p / 2}px 0 0 -${p / 2}px"></i>`).join('')}</span>`;
+      }).join('');
+      const core = ['rotateY(90deg)', 'rotateX(90deg)', 'rotateZ(0deg)'].map((t) => `<span class="u-core" style="transform: ${t}"></span>`).join('');
+      return `${css}<span class="u-slot" style="width: ${S}px; height: ${S}px">
+        <span class="u-shadow" style="bottom: -${S * 0.24}px; height: ${S * 0.22}px; ${moving ? `animation: ${key}s ${dur}s ease-out ${delay} both` : ''}"></span>
+        <span class="u-hop" style="${moving ? `animation: ${key}h ${dur}s ease-out ${delay} both` : ''}"><span class="u-tilt"><span class="u-cube" style="${moving ? `animation: ${key}r ${dur}s cubic-bezier(.15,.6,.3,1) ${delay} both` : `transform: ${end}`}">${core}${faces}</span></span></span></span>`;
+    }
+    function trayHtml(values, roll, S = 50) {
+      return `<div class="u-tray" style="height: ${S + 88}px; gap: ${Math.round(S * 0.75)}px">${values.map((v, i) => dieHtml(v, i, values.length, roll, S)).join('')}</div>`;
+    }
+    const rollLine = (roll, text) => `<div class="u-roll" style="animation: uShow 1.9s ${(-(Date.now() - roll.at) / 1000).toFixed(2)}s both">${text}</div>`;
+    // Переключатель «В телефоне / Свои» — только в игре вживую: там можно бросать настоящие кубики
+    const diceSwitch = () => (isReal() ? `<span class="u-dsel" role="group" aria-label="Какие кубики"><button type="button" data-ui="dice" data-value="phone" class="${ownDice() ? '' : 'on'}" aria-pressed="${!ownDice()}">${uIcon('phone', 12)}В телефоне</button><button type="button" data-ui="dice" data-value="own" class="${ownDice() ? 'on' : ''}" aria-pressed="${ownDice()}">${uIcon('die', 12)}Свои</button></span>` : '');
+    function diceBlock(curse) {
+      const n = curse.id === 'door' ? 2 : 1;
+      const wait = Math.max(0, (curse.next || 0) - seek.game.clock);
+      if (isReal() && ownDice()) {
+        if (curse.id === 'door') return `<div class="u-grid2"><button type="button" data-seek="doorok" class="u-cbtn">Выпало 7+</button><button type="button" data-seek="doorfail" class="u-cbtn ghost">Меньше 7</button></div>`;
+        return `<div class="u-grid2"><button type="button" data-seek="done" class="u-cbtn">Выпало 5 или 6</button><button type="button" data-seek="tumblefail" class="u-cbtn ghost">Меньше</button></div>`;
+      }
+      const roll = ui.dice && ui.dice.id === curse.id ? ui.dice : null;
+      const last = curse.id === 'door' ? String(curse.last || '').match(/^(\d) \+ (\d)/) : null;
+      const values = roll ? roll.values : last ? [Number(last[1]), Number(last[2])] : curse.rolls && curse.rolls.length ? [curse.rolls[curse.rolls.length - 1]] : Array(n).fill(6);
+      const sum = values.reduce((a, b) => a + b, 0);
+      const result = roll ? rollLine(roll, curse.id === 'door'
+        ? `<b style="color: ${sum >= 7 ? '#6ee7b7' : '#fca5a5'}">${values.join(' + ')} = ${sum}</b> · ${sum >= 7 ? 'можно садиться' : 'ждите 10 минут или идите пешком'}`
+        : `<b style="color: #fca5a5">Выпало ${values[0]}</b> · нужно 5 или 6`) : '';
+      const label = curse.id === 'door'
+        ? (wait ? `Следующий бросок через ${wait} мин` : 'Сажусь: бросить кубики')
+        : isReal() ? (wait ? `Бросок через ${wait} мин` : 'Бросить кубик') : `Бросить кубик • ${TUMBLE_MIN} мин`;
+      return `${trayHtml(values, roll)}${result}<button type="button" data-seek="${curse.id === 'door' ? 'door' : 'roll'}" class="u-cbtn" ${wait ? 'disabled' : ''}>${label}</button>`;
+    }
+
+    // ----- Карточки проклятий (сколько угодно сразу)
+    function curseCard(curse) {
+      const card = CARDS[curse.id];
+      const g = seek.game;
+      const real = isReal() && curse.id !== 'hangman';
+      const note = (text) => `<p>${escapeHtml(text)}</p>`;
+      const btn = (action, label, off = false) => `<button type="button" data-seek="${action}" class="u-cbtn" ${off ? 'disabled' : ''}>${label}</button>`;
+      const skip = real ? `<button type="button" data-seek="skip" class="u-skip">${armedAction === `skip-${curse.id}` ? `Точно? Прячущийся получит ${SKIP_MIN} минут` : `Не получается: +${SKIP_MIN} мин прячущемуся`}</button>` : '';
+      const left = curse.until ? ` Ещё ${fmtMin(Math.max(0, curse.until - g.clock))}.` : '';
+      let body;
+      if (curse.id === 'tumble') body = note(real ? 'Бросьте кубик так, чтобы он прокатился 30 метров. Нужно 5 или 6. Не бросайте в людей и на дорогу.' : 'Бросайте кубик, пока не выпадет 5 или 6. Каждый бросок — 5 минут.') + diceBlock(curse);
+      else if (curse.id === 'door') body = real ? note(`Перед каждой посадкой в транспорт бросайте два кубика, нужно 7 или больше.${left}`) + diceBlock(curse) : note(`Посадка в транспорт через кубики.${left}`);
+      else if (curse.id === 'metro') body = note(`Из транспорта только метро, пешком можно.${real ? ' Едете в автобусе — выйдите на следующей остановке.' : ''}${left}`);
+      else if (curse.id === 'hangman') {
+        const word = HANGMAN_WORDS[curse.word];
+        const misses = [...curse.tried].filter((l) => !word.includes(l)).length;
+        body = `${note(`Отгадайте слово. Пока без вопросов и транспорта. Ошибок: ${misses} из ${HANGMAN_LIVES}, потом ${isReal() ? '10 минут без вопросов' : 'штраф 10 минут'}.`)}
+          <div class="u-word" aria-label="Слово">${[...word].map((l) => (curse.tried.includes(l) ? l : '_')).join('')}</div>
+          <div class="u-letters">${[...LETTERS].map((l) => `<button type="button" data-seek="letter" data-value="${l}" ${curse.tried.includes(l) ? `disabled class="${word.includes(l) ? 'hit' : 'miss'}"` : ''}>${l}</button>`).join('')}</div>`;
+      } else if (real) {
+        if (curse.id === 'uturn') body = note('Выйдите на следующей остановке и пересядьте.') + btn('done', 'Вышел');
+        else if (curse.id === 'right') body = note(`Пешком на перекрёстках поворачивайте только направо. В тупике можно развернуться.${left}`);
+        else if (curse.id === 'agent') {
+          const wait = curse.since === undefined ? null : Math.max(0, curse.since + 5 - g.clock);
+          body = note('Дойдите до фиолетовой точки, пробудьте там 5 минут, сделайте 3 фото и возьмите сувенир.')
+            + (wait === null ? `<div class="u-grid2">${btn('goplace', 'Пин туда')}${btn('arrive', 'Я на месте')}</div>` : btn('done', wait ? `Побудьте здесь ещё ${wait} мин` : 'Готово', wait > 0));
+        } else if (curse.id === 'troll') body = note(card.text) + (planar(seek.pin, nearestBridge(seek.pin)) > BRIDGE_RADIUS ? btn('bridge', 'Пин к ближайшему мосту') : note('Вы у моста. Встаньте под ним и спрашивайте.'));
+        else body = note(curse.task || card.text) + btn('done', 'Сделано');
+      } else {
+        body = note(card.text);
+        if (curse.id === 'troll' && planar(seek.pin, nearestBridge(seek.pin)) > BRIDGE_RADIUS) body += btn('bridge', 'Пин к ближайшему мосту');
+        if (curse.id === 'agent') body += btn('visit', `Сходить туда • ${fmtMin(tripMinutes(g.at, curse.place) + 5)}`);
+      }
+      const dice = curse.id === 'tumble' || (curse.id === 'door' && real);
+      return tagCurse(`<div class="u-curse"><div class="u-ch">${uIcon('curse', 18)}<span>${escapeHtml(card.name)}</span>${dice ? diceSwitch() : ''}</div>${body}${skip}</div>`, curse.id);
+    }
+    const cursesHtml = () => (gameOn() ? activeCurses().map(curseCard).join('') : '');
+
+    // ----- Ход партии: ответы, карты прячущегося, пауза
+    function logHtml(desk) {
+      const g = seek.game;
+      const qs = seek.questions;
+      const rows = qs.map((q, i) => ({ q, i })).reverse().map(({ q, i }) => `<div class="u-li${ui.answer && i === qs.length - 1 && !ui.answer.dice ? ' new' : ''}" style="--c: ${colorOf(q.type)}"><i class="u-dot" style="background: ${colorOf(q.type)}"></i><span class="u-lt">${escapeHtml(QUESTION_TYPES[q.type].title(q))}${q.swapped ? ' <span style="color: #7dd3fc">(подмена)</span>' : ''}</span><b style="color: ${ansTone(q)}">${escapeHtml(answerText(q))}</b>${q.t !== undefined ? `<span class="u-tm">${fmtClock(q.t)}</span>` : ''}${g ? '' : `<button type="button" data-seek="remove" data-value="${i}" class="u-x" aria-label="Удалить ответ ${i + 1}">✕</button>`}</div>`).join('');
+      const answers = `<div class="u-list"><span class="u-lh">Ответы · ${qs.length}</span>${rows || '<p class="u-note" style="margin: 6px 0">Пока ни одного ответа: он может быть где угодно.</p>'}</div>`;
+      const cards = g && g.cards && g.log && g.log.length ? `<div class="u-list"><span class="u-lh">Его карты · ${g.log.length}</span>${[...g.log].reverse().map((e) => `<div class="u-cardlog"><b style="color: ${CARDS[e.id].curse ? '#c4b5fd' : '#7dd3fc'}">${escapeHtml(CARDS[e.id].name)}</b> <span class="u-sub">${fmtClock(e.t)}</span><br/>${escapeHtml(e.text)}</div>`).join('')}</div>` : '';
+      const carry = g && gameOn() ? (g.carry || []).map((id) => `<button type="button" data-seek="lost" data-value="${id}" class="u-btn">${CARDS[id].name}: ${armedAction === `lost-${id}` ? `точно? +${LOST_MIN} мин прячущемуся` : 'не уберёг'}</button>`).join('') : '';
+      const extra = g && g.extra ? `<p class="u-note">Штрафы: +${fmtMin(g.extra)}</p>` : '';
+      const stops = !isZone() && (seek.game || seek.live) ? `<button type="button" data-ui="stops" class="u-btn">${seek.showStops ? 'Скрыть возможные остановки' : 'Показать возможные остановки'}</button>` : '';
+      let buttons = '';
+      const giveup = `<button type="button" data-seek="giveup" class="u-btn red">${armedAction === 'giveup' ? 'Точно сдаться?' : 'Сдаться'}</button>`;
+      if (gameOn() && desk && !g.real) buttons = `<div class="u-list" style="margin-top: auto">${giveup}</div>`;
+      else if (gameOn()) buttons = `<div class="u-grid2" style="margin-top: auto">${g.real ? `<button type="button" data-seek="pause" class="u-btn">${g.pausedAt ? 'Продолжить' : 'Пауза'}</button>` : `<button type="button" data-ui="close" class="u-btn">К карте</button>`}<button type="button" data-seek="giveup" class="u-btn red">${armedAction === 'giveup' ? 'Точно сдаться?' : 'Сдаться'}</button></div>`;
+      else if (seek.live && !seek.game) buttons = `<button type="button" data-seek="reset" class="u-btn red" style="margin-top: auto">${armedAction === 'reset' ? 'Точно стереть все ответы?' : 'Закончить и стереть ответы'}</button>`;
+      const real = g && gameOn() && g.real ? `<p class="u-note">${escapeHtml(gpsNote || (meNow() ? `GPS работает, точность ${Math.round(me.acc)} м.` : 'GPS пока молчит.'))}</p>` : '';
+      return `${answers}${carry}${extra}${cards}${stops}${real}${buttons}`;
+    }
+    function statsHtml() {
+      const g = seek.game;
+      const stops = ui.stops || [];
+      const zone = isZone();
+      const left = zone ? fmtKm2(zoneArea(stops.length)) : `${stops.length} ост.`;
+      const pct = candidates().length ? Math.round((stops.length / candidates().length) * 100) : 0;
+      return `<div class="u-grid3"><div class="u-stat"><b style="color: var(--u-amber)">${g ? (g.pausedAt ? 'пауза' : fmtClock(g.clock || 0)) : '—'}</b><span>на часах</span></div><div class="u-stat"><b style="color: var(--u-teal)">${left}</b><span>осталось · ${pct}%</span></div><div class="u-stat"><b>${seek.questions.length}</b><span>вопросов</span></div></div>`;
+    }
+    function conflictHtml() {
+      if (!ui.stops || ui.stops.length) return '';
+      const text = ui.emptiedBy ? `После ответа №${ui.emptiedBy} не осталось ни одного подходящего места. Какой-то из ответов неверный, удалите его.` : 'Все подходящие места уже обысканы. Проверьте ответы.';
+      return `<div class="u-alert" role="alert">${escapeHtml(text)}</div>`;
+    }
+
+    // ----- Карточка ответа: всплывает сверху и закрывается сама через 7 секунд
+    function showAnswerCard(before, after) {
+      const q = seek.questions[seek.questions.length - 1];
+      if (!q) return;
+      const zone = isZone();
+      const cut = before ? Math.round((1 - after / before) * 100) : 0;
+      const left = zone ? fmtKm2(after) : `${after} ост.`;
+      const took = seek.game && seek.game.took;
+      flashCard({ color: colorOf(q.type), title: QUESTION_TYPES[q.type].title(q), text: answerText(q), tone: ansTone(q),
+        tags: [[cut > 0 ? `−${cut}% · осталось ${left}` : `осталось ${left}`, 'rgba(45,212,191,0.12)', '#2dd4bf'], took ? [`+${cardCount(took)}`, 'rgba(147,197,253,0.12)', '#93c5fd'] : null].filter(Boolean) });
+      if (navigator.vibrate && seek.game && seek.game.real) navigator.vibrate(120);
+    }
+    function flashCard(card) {
+      ui.answer = { ...card, at: Date.now() };
+      clearTimeout(ui.answerTimer);
+      ui.answerTimer = setTimeout(() => { ui.answer = null; renderUI(); }, card.dice ? 7600 : 7000);
+    }
+    function answerHtml() {
+      const a = ui.answer;
+      if (!a) return '';
+      const age = ((Date.now() - a.at) / 1000).toFixed(2);
+      const left = Math.max(1, Math.ceil((a.dice ? 7.6 : 7) - (Date.now() - a.at) / 1000));
+      return `<div class="u-card" data-ui="answerclose" role="status" aria-live="polite">
+        <div class="u-row" style="gap: 8px"><i style="width: 10px; height: 10px; border-radius: 3px; background: ${a.color}"></i><span style="font-size: 13px; color: var(--u-muted)">${escapeHtml(a.title)}</span><span class="u-sub" style="margin-left: auto; font-size: 12px">закроется через ${left} с</span></div>
+        <div class="u-timer"><i style="background: ${a.tone}; animation-delay: -${age}s; animation-duration: ${a.dice ? 7.6 : 7}s"></i></div>
+        ${a.dice ? trayHtml(a.dice.values, a.dice, 46) : ''}
+        <div class="u-row" style="flex-wrap: wrap; gap: 8px 12px"><span class="u-ans" style="color: ${a.tone}">${escapeHtml(a.text)}</span>${(a.tags || []).map(([t, bg, c]) => `<span class="u-tag" style="background: ${bg}; color: ${c}">${escapeHtml(t)}</span>`).join('')}</div></div>`;
+    }
+
+    // ----- До партии: главный экран, «Ещё», партии
+    function homeHtml() {
+      const real = uiMode() === 'real';
+      const d = daylightNote();
+      const startLabel = armedAction === 'startzonescreen' ? 'Стереть ответы и начать?' : real ? 'Поехали' : 'Начать';
+      return `<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 22px; font-weight: 800">Hide + Seek Тбилиси</span>${real ? `<span style="font-size: 13px; color: ${d.warn ? '#fcd34d' : '#fde68a'}">☀ ${escapeHtml(d.text)}</span>` : '<span class="u-sub" style="font-size: 13px">Время на дорогу считает карта</span>'}</div>
+        <div class="u-seg" role="group" aria-label="Как играем"><button type="button" data-ui="mode" data-value="real" class="${real ? 'on' : ''}" aria-pressed="${real}">Вживую</button><button type="button" data-ui="mode" data-value="screen" class="${real ? '' : 'on'}" aria-pressed="${!real}">На экране</button></div>
+        <p class="u-txt">Карта прячется в 400 м от одной из остановок. Найден, когда вы в 40 м.${real ? ' Ездите по городу, место берётся с GPS. Остановка — такая, куда отсюда можно доехать за 1 ч 15 мин.' : ' Вы стартуете с одной из станций метро.'}</p>
+        <button type="button" data-seek="${real ? 'startzone' : 'startzonescreen'}" class="u-big u-accb">${startLabel}</button>
+        <div class="u-grid2"><button type="button" data-seek="${real ? 'dailyreal' : 'dailyscreen'}" class="u-btn">Задание дня</button><button type="button" data-ui="more" class="u-btn">Ещё</button></div>
+        <div class="u-links">${real ? '<button type="button" data-seek="check" class="u-link">Проверить телефон</button>' : '<span></span>'}<button type="button" data-ui="games" class="u-link">Партии и разбор</button></div>`;
+    }
+    function moreHtml() {
+      const row = (title, sub, inner) => `<div class="u-card tight" style="box-shadow: none"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 700">${title}</span><span class="u-sub" style="font-size: 12px">${sub}</span></div>${inner}</div>`;
+      const inDeck = Object.values(CARDS).filter((c) => deckCount(c, !seek.game || isReal()));
+      return [
+        row('Правила и колода', 'Вопросы, цены, карты прячущегося', `<p class="u-txt">За каждый ответ прячущийся тянет карты: радар и термометр — 2, оставляет 1; совпадения и сравнения — 3, оставляет 1; «Что ближе?» — 4, оставляет 2. Повтор того же вопроса — вдвое больше карт, потом вчетверо. Бонусы времени засчитываются, если остались у него на руке, когда его нашли. По мотивам Jet Lag: The Game – Hide + Seek.</p>
+          <details><summary class="u-link" style="display: inline">Что в колоде</summary><div class="u-list" style="margin-top: 8px">${inDeck.map((c) => `<div class="u-cardlog"><b style="color: ${c.curse ? '#c4b5fd' : c.min ? '#fcd34d' : '#7dd3fc'}">${c.name}</b> ×${deckCount(c, !seek.game || isReal())}${c.text ? `. ${escapeHtml(c.text)}` : ''}${c.cost ? ` Условие: ${escapeHtml(c.cost)}.` : ''}</div>`).join('')}</div></details>`),
+        row('Прятки на остановке', 'Старый режим: прячущийся стоит на самой остановке', `<div class="u-grid2"><button type="button" data-seek="startreal" class="u-btn">Вживую</button><button type="button" data-seek="start" class="u-btn">${armedAction === 'start' ? 'Стереть ответы?' : 'На экране'}</button></div>`),
+        row('Прячется человек', 'Вы записываете ответы живого прячущегося, карта сама не отвечает', '<button type="button" data-seek="live" class="u-btn">Начать</button>'),
+        row('Телефон и пробная прогулка', 'GPS, экран, заряд; короткая партия рядом с вами', '<button type="button" data-seek="check" class="u-btn">Проверить телефон</button>'),
+        row('Записи партий', 'Скопировать для разбора или отправлять в закрытый репозиторий', `<div style="display: flex; flex-direction: column; gap: 8px">${historyButtons()}${gamesStatusHtml()}</div>`)
+      ].join('');
+    }
+    function gamesListHtml() {
+      const games = simGames();
+      const saved = simSaved();
+      const hm = (m) => `${Math.floor(Math.round(m) / 60)} ч ${String(Math.round(m) % 60).padStart(2, '0')}`;
+      const totalOf = (x) => x.game.clock + (x.game.bonus || 0);
+      const vsBot = (x) => {
+        const s = saved[x.id];
+        const smart = s && simSummary(s.smart || []);
+        return smart ? Math.round(smart.total - totalOf(x)) : null;
+      };
+      const rows = games.slice(0, 12).map((x) => {
+        const v = vsBot(x);
+        const when = new Date(x.finishedAt || 0).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        return `<button type="button" class="u-game" data-ui="games" data-value="${escapeHtml(x.id)}"><div style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 13px; font-weight: 700">${when}</span><span class="u-sub" style="font-size: 12px">${simKindOf(x) === 'real' ? 'вживую' : 'на экране'}${x.game.start ? ` · ${escapeHtml(x.game.start)}` : ''}${!x.sent && gamesToken() ? ' · <span style="color: #fcd34d">не отправлена</span>' : ''}</span></div>
+          <div style="margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px"><span style="font-size: 14px; font-weight: 800">${hm(totalOf(x))}</span>${v === null ? '<span class="u-sub">бот не играл</span>' : `<span style="font-size: 12px; font-weight: 600; color: ${Math.abs(v) < 5 ? '#e6edf3' : v > 0 ? '#6ee7b7' : '#fca5a5'}">${Math.abs(v) < 5 ? 'вровень с ботом' : v > 0 ? `лучше на ${fmtMin(v)}` : `хуже на ${fmtMin(-v)}`}</span>`}</div>${uIcon('next', 16, '#9da7b3')}</button>`;
+      }).join('');
+      const better = games.filter((x) => (vsBot(x) || 0) > 0).length;
+      const ran = games.filter((x) => vsBot(x) !== null).length;
+      const avg = games.length ? games.reduce((a, x) => a + totalOf(x), 0) / games.length : 0;
+      return `<span class="u-h">Партии</span>
+        ${games.length ? `<div class="u-grid3"><div class="u-stat"><b>${games.length}</b><span>партий</span></div><div class="u-stat"><b style="color: var(--u-amber)">${hm(avg)}</b><span>в среднем</span></div><div class="u-stat"><b style="color: #6ee7b7">${better} из ${ran}</b><span>лучше бота</span></div></div>
+        <div class="u-list">${rows}</div><p class="u-note">Бот — умный бот, сыгравший ту же партию. Нажмите на партию — подробный разбор.</p>` : '<p class="u-note">Сыграйте партию в прятки в зоне до конца, и здесь появится разбор: вы против ботов на той же партии.</p>'}`;
+    }
+
+    // ----- Конец партии
+    function endHtml() {
+      const g = seek.game;
+      const found = g.status === 'found';
+      const name = secretStop()[3];
+      const res = (label, val, col) => `<div class="u-li"><span class="u-lt">${label}</span><b style="color: ${col}">${val}</b></div>`;
+      const rec = readHistory().slice(-1)[0];
+      const saved = rec && simSaved()[rec.id];
+      const smart = saved && simSummary(saved.smart || []);
+      const twin = saved && simSummary(saved.twin || []);
+      const total = g.clock === null ? null : g.clock + (g.bonus || 0);
+      const verdict = (label, bot) => {
+        if (!bot || total === null) return '';
+        const diff = Math.round(bot.total - total);
+        return `<div class="u-stat"><span>${label}</span><b style="font-size: 15px; color: ${Math.abs(diff) < 5 ? '#e6edf3' : diff > 0 ? '#6ee7b7' : '#fca5a5'}">${Math.abs(diff) < 5 ? 'вровень' : diff > 0 ? `вы лучше на ${fmtMin(diff)}` : `хуже на ${fmtMin(-diff)}`}</b></div>`;
+      };
+      const bots = smart || twin ? `<div class="u-grid2">${verdict('Двойник', twin)}${verdict('Умный бот', smart)}</div>` : '';
+      return `<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 26px; font-weight: 800; color: ${found ? '#6ee7b7' : '#fcd34d'}">${found ? 'Нашли!' : 'Вы сдались'}</span><span class="u-sub" style="font-size: 13px">Загадано: ${escapeHtml(name)}</span></div>
+        <div class="u-list">${g.clock === null ? '' : res('Время ищущих', fmtMin(g.clock), '#fbbf24')}${g.cards ? res('Бонусы с его руки', `+${fmtMin(g.bonus || 0)}`, '#93c5fd') : ''}${total !== null && g.cards ? res('Итог прячущегося', fmtMin(total), '#e6edf3') : ''}${res('Вопросов', String(seek.questions.length), '#e6edf3')}</div>
+        ${bots}
+        <div class="u-grid2"><button type="button" data-ui="games" ${rec ? `data-value="${escapeHtml(rec.id)}"` : ''} class="u-btn">${saved ? 'Разбор партии' : 'Сравнить с ботами'}</button><button type="button" data-seek="record" class="u-btn">Запись партии</button></div>
+        ${gamesStatusHtml()}
+        <button type="button" data-seek="reset" class="u-big u-accb">${armedAction === 'reset' ? 'Точно? Партия сохранена в «Партиях»' : 'Новая партия'}</button>
+        <button type="button" data-ui="summary" class="u-link u-phone" style="align-self: center">Все ответы</button>`;
+    }
+
+    // ----- Сборка экрана
+    function pillHtml() {
+      const g = seek.game;
+      const stops = ui.stops || [];
+      const left = isZone() ? fmtKm2(zoneArea(stops.length)) : `${stops.length} ост.`;
+      const pct = candidates().length ? Math.round((stops.length / candidates().length) * 100) : 0;
+      const gps = g && g.real ? `<i class="u-dot" style="background: ${meNow() ? '#34d399' : gpsNote === GPS_WAIT ? '#fbbf24' : '#6e7681'}; box-shadow: 0 0 0 3px ${meNow() ? 'rgba(52,211,153,0.25)' : 'transparent'}"></i>` : '';
+      return `<button type="button" data-ui="summary" class="u-pill u-glass" aria-label="Сводка партии">${gps}${g ? `<span class="u-ic" style="color: var(--u-amber)">${uIcon('clock', 16)}${g.pausedAt ? 'пауза' : fmtClock(g.clock || 0)}</span>` : ''}<span style="color: var(--u-teal)">${left} · ${pct}%</span><span style="color: var(--u-muted); margin-left: auto">${seek.questions.length} вопр.</span>${uIcon('next', 16, '#9da7b3')}</button>`;
+    }
+    function statusChipHtml() {
+      const g = seek.game;
+      if (g && g.pending) return `<div class="u-status u-glass"><i class="u-dot" style="width: 8px; height: 8px; border-radius: 4px; background: ${colorOf(g.pending.question.type)}"></i>Ждём ответ: <b>${escapeHtml(questionName(g.pending.question))}</b></div>`;
+      if (gameOn() && isReal() && seek.draft.type === 'thermo' && seek.draft.a) {
+        const dist = map.distance(seek.draft.a, seek.pin);
+        return `<div class="u-status u-glass" style="flex-direction: column; align-items: stretch; gap: 6px; min-width: 200px"><span>Термометр ${fmtKm(seek.draft.d)} · <b>проехали ${fmtKm(dist)}</b></span><span style="height: 4px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden"><i style="display: block; height: 100%; width: ${Math.min(100, Math.round((dist / seek.draft.d) * 100))}%; background: #fcd34d"></i></span></div>`;
+      }
+      const q = seek.questions[seek.questions.length - 1];
+      return q ? `<div class="u-status u-glass"><i class="u-dot" style="width: 8px; height: 8px; border-radius: 4px; background: ${colorOf(q.type)}"></i>${escapeHtml(QUESTION_TYPES[q.type].title(q))}<b style="color: ${ansTone(q)}">${escapeHtml(answerText(q))}</b></div>` : '';
+    }
+    function renderUI() {
+      if (SIM || !turfPolygon) return;
+      const desk = isDesk();
+      const g = seek.game;
+      const asking = isAsking();
+      const over = gameOver();
+      const home = !g && !seek.live;
+      document.body.classList.toggle('u-play', asking);
+      if (!asking && ['pick', 'setup', 'search', 'curse'].includes(ui.sheet)) ui.sheet = null;
+      if (!gameOn() && ui.sheet === 'search') ui.sheet = null;
+      if (ui.sheet === 'curse' && !activeCurses().length) ui.sheet = null;
+      const cursed = curseBlocked();
+      const curses = gameOn() ? activeCurses() : [];
+
+      // Верх карты
+      const chips = curses.map((c) => `<button type="button" data-ui="curse" class="u-cursechip">${uIcon('curse', 15)}${escapeHtml(CARDS[c.id].name)}${c.until ? ` · ${Math.max(0, c.until - g.clock)} мин` : BLOCK_CURSES.includes(c.id) ? ' · вопросы закрыты' : ''}</button>`).join('');
+      const yn = desk && asking ? yesNoLeft(currentQuestion()) : null;
+      const legend = yn ? `<div class="u-legend u-glass" style="left: 16px; top: 16px"><span><i style="background: #6ee7b7"></i>${escapeHtml(yn.labels[0])} — останется<b>${fmtKm2(yn.yes)}</b></span><span><i style="background: #fca5a5"></i>${escapeHtml(yn.labels[1])} — останется<b>${fmtKm2(yn.no)}</b></span></div>` : '';
+      const layersBtn = `<button type="button" data-ui="layers" class="u-fab u-glass u-ab" style="top: ${desk ? 16 : 'max(12px, env(safe-area-inset-top))'}${desk ? 'px' : ''}; right: ${desk ? 16 : 12}px" aria-label="Слои карты">${uIcon('layers')}</button>`;
+      document.getElementById('uTop').innerHTML = desk
+        ? `${layersBtn}${legend}${asking && gameOn() && isReal() ? `<button type="button" data-seek="locate" class="u-fab u-glass u-ab${seek.follow !== false ? ' on' : ''}" style="top: 68px; right: 16px" aria-label="Карта за мной">${uIcon('locate')}</button>` : ''}`
+        : `${asking || over ? pillHtml() : ''}${layersBtn}${(asking || over) && !ui.sheet ? `<div class="u-chiprow">${chips}${conflictHtml()}</div>` : ''}`;
+
+      // Низ карты (телефон) и плавающие карточки (компьютер)
+      let bottom = '';
+      if (!desk && asking && !ui.sheet) {
+        const realZone = gameOn() && isReal() && isZone();
+        bottom = `${statusChipHtml()}
+          ${gameOn() ? (realZone ? `<button type="button" data-ui="search" class="u-foundfab">${uIcon('flag', 20)}Нашёл</button>` : `<button type="button" data-ui="search" class="u-searchfab u-glass" aria-label="Он здесь?">${uIcon('search', 26)}</button>`) : ''}
+          ${gameOn() && isReal() ? `<button type="button" data-seek="locate" class="u-fab u-glass u-follow${seek.follow !== false ? ' on' : ''}" aria-label="Карта за мной">${uIcon('locate', 22)}</button>` : ''}
+          <button type="button" data-ui="pick" class="u-askfab${cursed ? ' cursed' : ''}" aria-label="Задать вопрос">${uIcon('ask', 34)}</button>`;
+      }
+      if (desk) {
+        const float = (inner, top = false) => `<div class="u-float" style="${top ? 'top: 50%; transform: translate(-50%, -50%)' : 'bottom: 20px'}"><div class="u-card">${inner}</div></div>`;
+        if (home) bottom = float(homeHtml(), true);
+        else if (over) bottom = float(endHtml());
+        else if (ui.sheet === 'search' && gameOn()) bottom = float(searchHtml(true));
+        else if (asking) bottom = `<div class="u-hint u-glass">Кликните по карте или перетащите пин — оттуда и спросим</div>`;
+      }
+      document.getElementById('uBottom').innerHTML = bottom;
+
+      // Шторка телефона
+      let sheet = '';
+      if (!desk) {
+        if (home) sheet = homeHtml();
+        else if (over && ui.sheet !== 'summary') sheet = endHtml();
+        else if (ui.sheet === 'pick') sheet = `<div class="u-row"><span class="u-h">Какой вопрос?</span><button type="button" data-ui="close" class="u-sq" style="margin-left: auto" aria-label="Закрыть">${uIcon('close')}</button></div>${cursed ? '<p class="u-small" style="margin: 0; font-size: 12px; color: #c4b5fd">Под проклятием спрашивать нельзя, но примерить вопрос на карте можно.</p>' : ''}${boardHtml(false)}`;
+        else if (ui.sheet === 'setup') sheet = setupHtml(false);
+        else if (ui.sheet === 'search') sheet = searchHtml(false);
+        else if (ui.sheet === 'curse') sheet = `<div class="u-row"><span class="u-h">Проклятие</span><button type="button" data-ui="close" class="u-sq" style="margin-left: auto" aria-label="Закрыть">${uIcon('close')}</button></div>${cursesHtml()}`;
+        else if (ui.sheet === 'summary') sheet = `<div class="u-row"><span class="u-h">Партия</span><button type="button" data-ui="close" class="u-sq" style="margin-left: auto" aria-label="Закрыть">${uIcon('close')}</button></div>${statsHtml()}${conflictHtml()}${logHtml(false)}`;
+      }
+      const sheetBox = document.getElementById('uSheet');
+      const scroll = sheetBox.firstElementChild ? sheetBox.firstElementChild.scrollTop : 0;
+      sheetBox.innerHTML = sheet ? `<div class="u-card" style="max-height: calc(100vh - 110px); max-height: calc(100dvh - 110px); overflow-y: auto">${sheet}</div>` : '';
+      if (sheetBox.firstElementChild && ui.sheetKind === ui.sheet) sheetBox.firstElementChild.scrollTop = scroll;
+      ui.sheetKind = ui.sheet;
+
+      // Компьютер: колонки
+      if (desk) {
+        document.getElementById('uLeft').innerHTML = asking ? `<div class="u-row"><span style="font-size: 16px; font-weight: 800">Hide + Seek</span><span class="u-sub" style="font-size: 12px">${g ? `${g.real ? 'вживую' : 'на экране'}${g.start ? ` · ${escapeHtml(g.start)}` : ''}` : 'прячется человек'}</span>${g && g.real ? `<i style="margin-left: auto; width: 8px; height: 8px; border-radius: 4px; background: ${meNow() ? '#34d399' : '#6e7681'}"></i>` : ''}</div>
+          ${statsHtml()}${conflictHtml()}${chips ? `<div style="display: flex; flex-wrap: wrap; gap: 6px">${chips}</div>` : ''}
+          <div class="u-row" style="justify-content: space-between"><span class="u-lh" style="padding: 0">Вопросы</span><span class="u-sub">${cursed ? 'примерить можно, спросить — после проклятия' : 'клик по плитке — вопрос на карте'}</span></div>
+          ${boardHtml(true)}
+          <div class="u-card tight" style="margin-top: auto; box-shadow: none; background: var(--u-bg); border-color: ${colorOf(seek.draft.type)}66">${setupHtml(true)}</div>
+          ${gameOn() ? `<button type="button" data-ui="search" class="u-btn" style="font-weight: 700">${isReal() && isZone() ? `${uIcon('flag')}Нашёл` : `${uIcon('search')}Он здесь?`} <span class="u-kbd">F</span></button>` : ''}
+          <div class="u-sub" style="display: flex; gap: 10px; flex-wrap: wrap"><span><span class="u-kbd">1</span>–<span class="u-kbd">5</span> категория</span><span><span class="u-kbd">Enter</span> задать</span><span><span class="u-kbd">Esc</span> отмена</span></div>` : '';
+        document.getElementById('uRight').innerHTML = asking || over ? `${cursesHtml()}${logHtml(true)}` : gamesListHtml();
+      }
+
+      document.getElementById('uAnswer').innerHTML = answerHtml();
+      const view = document.getElementById('uView');
+      view.classList.toggle('u-hide', !ui.view);
+      if (ui.view === 'more') {
+        document.getElementById('uViewTitle').textContent = 'Ещё';
+        document.getElementById('uMore').innerHTML = moreHtml();
+      }
+      document.getElementById('simPanel').classList.toggle('u-hide', ui.view !== 'games');
+      document.getElementById('uMore').classList.toggle('u-hide', ui.view !== 'more');
+      if (ui.view === 'games') document.getElementById('uViewTitle').textContent = 'Партии и разбор';
+      if (ui.desk !== desk) {
+        ui.desk = desk;
+        setTimeout(() => map.invalidateSize(), 50);
+      }
+      if (ui.leftShown !== (desk && asking)) {
+        ui.leftShown = desk && asking;
+        setTimeout(() => map.invalidateSize(), 50);
+      }
+    }
+    deskMQ.addEventListener('change', () => renderUI());
+
+    // Кнопки интерфейса, которые не меняют игру
+    function handleUi(action, value) {
+      if (action === 'layers') {
+        document.getElementById('layerSwitcher').classList.toggle('u-hide');
+        return;
+      }
+      if (action === 'answerclose') ui.answer = null;
+      else if (action === 'pick') ui.sheet = 'pick';
+      else if (action === 'close') ui.sheet = null;
+      else if (['summary', 'curse', 'search'].includes(action)) ui.sheet = ui.sheet === action && !isDesk() ? null : action;
+      else if (action === 'mode') storageSet('hs_mode', value);
+      else if (action === 'dice') storageSet('hs_dice', value);
+      else if (action === 'more') ui.view = 'more';
+      else if (action === 'back') ui.view = null;
+      else if (action === 'stops') {
+        seek.showStops = !seek.showStops;
+        saveSeek();
+        renderSeeker();
+        return;
+      } else if (action === 'games') {
+        if (value) simPicked = value;
+        ui.view = 'games';
+        renderUI();
+        openSimPanel();
+        return;
+      }
+      armedAction = null;
+      renderUI();
     }
 
     function setPin(point) {
@@ -3761,8 +4144,12 @@
 
     function handleSeekAction(action, value) {
       syncClock();
+      if (/^(start|daily|live$|reset$)/.test(action)) {
+        ui.sheet = null;
+        ui.view = null;
+      }
       if (armedAction !== action && !(['lost', 'skip'].includes(action) && armedAction === `${action}-${value}`)) armedAction = null;
-      if (['pause', 'lost', 'skip', 'done', 'goplace', 'arrive', 'door'].includes(action)) {
+      if (['pause', 'lost', 'skip', 'done', 'goplace', 'arrive', 'door', 'doorok', 'doorfail', 'tumblefail'].includes(action)) {
         if (gameOn() && isReal()) handleReal(action, value);
         saveSeek();
         renderSeeker();
@@ -3799,9 +4186,15 @@
         renderSeeker();
         return;
       }
-      const phone = window.innerWidth < 768;
-      const hidePanel = () => phone && document.getElementById('sidebar').classList.add('-translate-x-full');
-      if (action === 'type') {
+      const hidePanel = () => { ui.sheet = null; };
+      if (action === 'pick') {
+        // Плитка доски: тип вопроса и сразу расстояние или набор
+        const [type, field, raw] = String(value).split('|');
+        if (!QUESTION_TYPES[type]) return;
+        seek.draft.type = type;
+        if (field) seek.draft[field] = field === 'r' || field === 'd' ? Number(raw) : raw;
+        ui.sheet = 'setup';
+      } else if (action === 'type') {
         seek.draft.type = value;
       } else if (action === 'r' || action === 'd') {
         seek.draft[action] = Number(value);
@@ -3842,23 +4235,21 @@
           return;
         }
         addAnswer(question.v);
-        showToast(`Записано: ${answerText(question)}`);
+        hidePanel();
       } else if (action === 'ask') {
         if (!draftReady() || !gameOn()) return;
         if (seek.game.real) {
-          if (askReal()) showToast('Вопрос отправлен. Ответ придёт в течение 5 минут');
+          if (askReal()) {
+            hidePanel();
+            showToast('Вопрос отправлен. Ответ придёт в течение 5 минут');
+          }
           saveSeek();
           renderSeeker();
           return;
         }
-        const before = aliveQuarters(remainingStops().stops).length;
         const question = askMap();
         hidePanel();
-        if (question) {
-          seek.game.revealAnswer = true;
-          const out = before - aliveQuarters(remainingStops().stops).length;
-          showToast(`${QUESTION_TYPES[question.type].label.replace('?', '')}: ${answerText(question)}${out ? `. Погасло кварталов: ${out}` : ''}${seek.game.took ? `. Он взял ${cardCount(seek.game.took)}` : ''}`);
-        }
+        if (question) seek.game.revealAnswer = true;
       } else if (['visit', 'roll', 'letter', 'bridge'].includes(action)) {
         handleCurse(action, value);
       } else if (action === 'search') {
@@ -3900,39 +4291,43 @@
       renderSeeker();
     }
 
+    // Режим один — ищущие (вкладку «Симуляции» заменил раздел «Партии и разбор»)
     function setRole(role) {
-      appRole = role;
-      document.body.dataset.role = role;
-      storageSet(ROLE_STORE_KEY, role);
-      const seeker = role === 'seeker';
-      [['roleSeekerBtn', seeker], ['roleSimBtn', role === 'sim']].forEach(([id, on]) => {
-        const btn = document.getElementById(id);
-        btn.className = `py-2 px-1 rounded-lg text-xs font-semibold transition ${on ? 'bg-[#ff4b2a] text-white' : 'text-[#8b949e] hover:text-[#e6edf3] hover:bg-white/5'}`;
-        btn.setAttribute('aria-pressed', String(on));
-      });
+      appRole = 'seeker';
+      document.body.dataset.role = 'seeker';
+      storageSet(ROLE_STORE_KEY, 'seeker');
       map.closePopup();
-      if (role === 'sim') openSimPanel();
-      if (seeker) {
-        seekLayer.addTo(map);
-        pinMarker.addTo(map);
-        renderSeeker();
-      } else {
-        map.removeLayer(seekLayer);
-        map.removeLayer(pinMarker);
-        updateWatch();
-      }
+      seekLayer.addTo(map);
+      pinMarker.addTo(map);
+      renderSeeker();
     }
 
-    document.getElementById('seekerPanel').addEventListener('click', (e) => {
+    // Все кнопки интерфейса: data-ui — только экран, data-seek — действие в игре
+    document.addEventListener('click', (e) => {
+      const uiBtn = e.target.closest('[data-ui]');
+      if (uiBtn && !uiBtn.disabled) {
+        handleUi(uiBtn.dataset.ui, uiBtn.dataset.value);
+        return;
+      }
       const btn = e.target.closest('[data-seek]');
-      if (btn) handleSeekAction(btn.dataset.seek, btn.dataset.value);
+      if (btn && !btn.disabled && btn.closest('#uLeft, #uRight, #uTop, #uBottom, #uSheet, #uAnswer, #uView')) handleSeekAction(btn.dataset.seek, btn.dataset.value);
     });
-    document.getElementById('seekStopsToggle').addEventListener('change', (e) => {
-      seek.showStops = e.target.checked;
-      saveSeek();
-      renderSeeker();
+    document.addEventListener('keydown', (e) => {
+      if (e.target.closest && e.target.closest('input, select, textarea')) return;
+      if (e.key === 'Escape') {
+        if (ui.view) ui.view = null;
+        else if (ui.answer) ui.answer = null;
+        else ui.sheet = null;
+        renderUI();
+        return;
+      }
+      if (!isDesk() || !isAsking() || ui.view || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Enter' && gameOn() && !curseBlocked() && draftReady() && !(e.target.closest && e.target.closest('button'))) handleSeekAction('ask');
+      else if (/^[1-5]$/.test(e.key)) {
+        const types = CATEGORIES[Number(e.key) - 1].types;
+        if (!types.includes(seek.draft.type)) handleSeekAction('type', types[0]);
+      } else if ((e.key === 'f' || e.key === 'а') && gameOn()) handleUi('search');
     });
-    document.getElementById('roleSimBtn').addEventListener('click', () => setRole('sim'));
     document.getElementById('simPanel').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-sim]');
       if (!btn) return;
@@ -3944,7 +4339,6 @@
       simPicked = e.target.value;
       openSimPanel('Разбираю партию…');
     });
-    document.getElementById('roleSeekerBtn').addEventListener('click', () => setRole('seeker'));
     pinMarker.on('dragend', () => {
       const { lat, lng } = pinMarker.getLatLng();
       seek.follow = false;
@@ -3959,9 +4353,6 @@
       if (appRole !== 'seeker' || gameOver() || performance.now() - popupChangedAt < 100) return;
       seek.follow = false;
       setPin([e.latlng.lat, e.latlng.lng]);
-    });
-    document.getElementById('seekOpenBtn').addEventListener('click', () => {
-      document.getElementById('sidebar').classList.remove('-translate-x-full');
     });
 
     // =========================================================================
@@ -4364,7 +4755,7 @@
         const keep = Object.fromEntries(Object.entries(games).sort((x, y) => (x[1].at < y[1].at ? 1 : -1)).slice(0, 20));
         try { localStorage.setItem(SIM_RESULTS_KEY, JSON.stringify({ games: keep })); } catch (err) { /* без сохранения */ }
       }
-      if (appRole === 'sim') renderSimPanel();
+      if (ui.view === 'games') renderSimPanel();
     }
     function renderSimProgress() {
       const box = document.getElementById('simProgress');
@@ -4389,7 +4780,7 @@
         box.innerHTML = simLoading(text);
         await simYield();
       }
-      if (appRole !== 'sim') return;
+      if (ui.view !== 'games') return;
       renderSimPanel();
       autoSim();
     }
@@ -4481,7 +4872,7 @@
       fitToPolygon();
       // Старый режим судьи (якорные точки, зоны, редактор контура) удалён 21.12.2026, лежит в archive/zones-editor.html
       loadSeek();
-      setRole(appRole);
+      setRole('seeker');
       setTimeout(() => map.invalidateSize(), 200);
     });
 

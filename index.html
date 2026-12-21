@@ -3311,9 +3311,81 @@
         list.push({ id, ...recordData() });
         localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(-HISTORY_MAX)));
       } catch (err) { /* память переполнена или отключена: обычная запись всё равно копируется */ }
+      syncGames();
     }
+    // Отправка законченных партий в закрытый репозиторий. Ключ доступа хранится только в этом браузере
+    const GAMES_REPO = 'ogolev-ops/tbilisi-hide-seek-games';
+    const GAMES_TOKEN_KEY = 'hs_games_token';
+    let gamesSync = { busy: false, error: '' };
+    const gamesToken = () => { try { return localStorage.getItem(GAMES_TOKEN_KEY) || ''; } catch (err) { return ''; } };
+    const unsentGames = () => readHistory().filter((r) => !r.sent).length;
+    function gameFileName(r) {
+      let h = 2166136261;
+      for (const ch of r.id || '') h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+      return `games/${(r.finishedAt || '').replace(/[:.]/g, '-')}-${h.toString(16)}.json`;
+    }
+    const toBase64 = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+    function githubApi(path, opts = {}) {
+      return fetch(`https://api.github.com/repos/${GAMES_REPO}${path}`, {
+        ...opts,
+        headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${gamesToken()}`, ...(opts.body ? { 'Content-Type': 'application/json' } : {}) }
+      });
+    }
+    async function syncGames() {
+      if (!gamesToken() || gamesSync.busy || !navigator.onLine) return;
+      gamesSync.busy = true;
+      try {
+        for (const r of readHistory().filter((x) => !x.sent)) {
+          const { id, sent, ...record } = r;
+          const content = toBase64(`${JSON.stringify(record, null, 1)}\n`);
+          const res = await githubApi(`/contents/${gameFileName(r)}`, {
+            method: 'PUT', body: JSON.stringify({ message: `Партия ${r.finishedAt || ''}`, content })
+          });
+          // 422 — такой файл уже есть: партия ушла раньше
+          if (res.ok || res.status === 422) {
+            const list = readHistory();
+            list.forEach((x) => { if (x.id === id) x.sent = true; });
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
+            gamesSync.error = '';
+          } else {
+            gamesSync.error = res.status === 401 ? 'ключ не подходит или истёк' : res.status === 403 || res.status === 404 ? 'у ключа нет доступа к репозиторию партий' : `GitHub ответил ${res.status}`;
+            break;
+          }
+        }
+      } catch (err) {
+        gamesSync.error = 'нет связи с GitHub, отправлю позже';
+      } finally {
+        gamesSync.busy = false;
+        if (typeof renderSeeker === 'function' && appRole === 'seeker') renderSeeker();
+      }
+    }
+    async function connectGames() {
+      const token = (window.prompt('Вставьте ключ доступа GitHub для репозитория партий') || '').trim();
+      if (!token) return;
+      localStorage.setItem(GAMES_TOKEN_KEY, token);
+      const res = await githubApi('').catch(() => null);
+      if (!res || !res.ok) {
+        localStorage.removeItem(GAMES_TOKEN_KEY);
+        showToast(res ? 'Ключ не подошёл: GitHub не пускает в репозиторий партий' : 'Нет связи с GitHub, попробуйте позже');
+        renderSeeker();
+        return;
+      }
+      showToast('Готово: партии будут уходить в закрытый репозиторий');
+      gamesSync.error = '';
+      renderSeeker();
+      syncGames();
+    }
+    function gamesStatusHtml() {
+      if (!gamesToken()) return `<button type="button" data-seek="gamesconnect" class="w-full ${SEEK_OFF}">Подключить отправку партий</button>`;
+      const left = unsentGames();
+      const text = gamesSync.error ? `Партии не отправляются: ${gamesSync.error}.` : gamesSync.busy ? 'Отправляю партии…' : left ? `Ждут отправки: ${left}.` : 'Партии уходят в закрытый репозиторий.';
+      return `<p class="text-[11px] leading-snug ${gamesSync.error ? 'text-amber-300' : 'text-[#8b949e]'}">${escapeHtml(text)}</p>
+        ${left && !gamesSync.busy ? `<button type="button" data-seek="gamessync" class="w-full ${SEEK_OFF}">Отправить сейчас</button>` : ''}
+        <button type="button" data-seek="gamesoff" class="w-full ${SEEK_OFF}">${armedAction === 'gamesoff' ? 'Точно отключить отправку?' : 'Отключить отправку партий'}</button>`;
+    }
+    window.addEventListener('online', () => syncGames());
     function historyText() {
-      const list = readHistory().map(({ id, ...r }) => r);
+      const list = readHistory().map(({ id, sent, ...r }) => r);
       return `Последние партии Hide + Seek (${list.length})\n${JSON.stringify(list)}`;
     }
 
@@ -4396,7 +4468,8 @@
             <button type="button" data-seek="dailyscreen" class="w-full ${SEEK_OFF}">Задание дня на экране</button>
             <p class="pt-1 text-xs leading-snug text-[#c9d1d9]">Или прячется человек, а вы записываете его ответы.</p>
             <button type="button" data-seek="live" class="w-full ${SEEK_OFF}">Прячется человек</button>
-            ${readHistory().length ? `<button type="button" data-seek="history" class="w-full ${SEEK_OFF}">Скопировать последние партии (${readHistory().length})</button>` : ''}`;
+            ${readHistory().length ? `<button type="button" data-seek="history" class="w-full ${SEEK_OFF}">Скопировать последние партии (${readHistory().length})</button>` : ''}
+            ${gamesStatusHtml()}`;
         return;
       }
       const score = `Вопросов: ${questions.length} • Пустых поисков: ${game.searches.length}`;
@@ -4425,6 +4498,7 @@
         <p class="text-xs text-[#c9d1d9] tabular-nums">${score}</p>
         <button type="button" data-seek="record" class="w-full ${SEEK_OFF}">Скопировать запись для разбора</button>
         ${readHistory().length ? `<button type="button" data-seek="history" class="w-full ${SEEK_OFF}">Скопировать последние партии (${readHistory().length})</button>` : ''}
+            ${gamesStatusHtml()}
         <button type="button" data-seek="reset" class="w-full ${SEEK_OFF}">${armedAction === 'reset' ? 'Точно стереть партию?' : 'Новая партия'}</button>`;
     }
 
@@ -4607,6 +4681,17 @@
         copyTextToClipboard(historyText(), 'Партии скопированы, пришлите их в чат');
         return;
       }
+      if (action === 'gamesconnect') { connectGames(); return; }
+      if (action === 'gamessync') { syncGames(); renderSeeker(); return; }
+      if (action === 'gamesoff') {
+        if (armedAction !== 'gamesoff') { armedAction = 'gamesoff'; renderSeeker(); return; }
+        armedAction = null;
+        localStorage.removeItem(GAMES_TOKEN_KEY);
+        gamesSync.error = '';
+        showToast('Отправка партий отключена, ключ удалён из браузера');
+        renderSeeker();
+        return;
+      }
       const phone = window.innerWidth < 768;
       const hidePanel = () => phone && document.getElementById('sidebar').classList.add('-translate-x-full');
       if (action === 'type') {
@@ -4768,6 +4853,7 @@
     // 9. Первый запуск
     // =========================================================================
     window.addEventListener('load', () => {
+      setTimeout(syncGames, 3000);
       rebuildTurfGeometry();
       fitToPolygon();
       const wanted = location.hash.replace('#', '') || storageGet(ROLE_STORE_KEY);

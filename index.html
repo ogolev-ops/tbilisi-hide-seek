@@ -3407,6 +3407,14 @@
       renderSeeker();
       syncGames();
     }
+    function historyButtons() {
+      const fresh = newGames().length;
+      const all = readHistory().length;
+      if (!all) return '';
+      return fresh
+        ? `<button type="button" data-seek="history" class="w-full ${SEEK_OFF}">Скопировать новые партии (${fresh})</button>`
+        : `<button type="button" data-seek="historyall" class="w-full py-1 text-[11px] text-[#8b949e] underline">Новых партий нет. Скопировать ещё раз последние (${all})</button>`;
+    }
     function gamesStatusHtml() {
       if (!gamesToken()) return `<button type="button" data-seek="gamesconnect" class="w-full ${SEEK_OFF}">Подключить отправку партий</button>`;
       const left = unsentGames();
@@ -3416,9 +3424,20 @@
         <button type="button" data-seek="gamesoff" class="w-full ${SEEK_OFF}">${armedAction === 'gamesoff' ? 'Точно отключить отправку?' : 'Отключить отправку партий'}</button>`;
     }
     window.addEventListener('online', () => syncGames());
-    function historyText() {
-      const list = readHistory().map(({ id, sent, ...r }) => r);
-      return `Последние партии Hide + Seek (${list.length})\n${JSON.stringify(list)}`;
+    // Партии, разобранные до появления пометки «скопировано» (по 21.12.2026 включительно), считаем уже присланными
+    const SEEN_BEFORE = '2026-12-21T01:31:54';
+    const isCopied = (r) => r.copied || (r.finishedAt || '') < SEEN_BEFORE;
+    const newGames = () => readHistory().filter((r) => !isCopied(r));
+    function historyText(list) {
+      const out = list.map(({ id, sent, copied, ...r }) => r);
+      return `Последние партии Hide + Seek (${out.length})\n${JSON.stringify(out)}`;
+    }
+    function markCopied(ids) {
+      try {
+        const list = readHistory();
+        list.forEach((r) => { if (ids.includes(r.id)) r.copied = true; });
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
+      } catch (err) { /* не вышло — в следующий раз скопируются снова */ }
     }
 
     // ----- Проверка телефона перед настоящей игрой
@@ -4513,7 +4532,7 @@
             <button type="button" data-seek="dailyscreen" class="w-full ${SEEK_OFF}">Задание дня на экране</button>
             <p class="pt-1 text-xs leading-snug text-[#c9d1d9]">Или прячется человек, а вы записываете его ответы.</p>
             <button type="button" data-seek="live" class="w-full ${SEEK_OFF}">Прячется человек</button>
-            ${readHistory().length ? `<button type="button" data-seek="history" class="w-full ${SEEK_OFF}">Скопировать последние партии (${readHistory().length})</button>` : ''}
+            ${historyButtons()}
             ${gamesStatusHtml()}`;
         return;
       }
@@ -4543,7 +4562,7 @@
         <p class="text-xs text-[#e6edf3]">${escapeHtml(secretStop()[3])}</p>
         <p class="text-xs text-[#c9d1d9] tabular-nums">${score}</p>
         <button type="button" data-seek="record" class="w-full ${SEEK_OFF}">Скопировать запись для разбора</button>
-        ${readHistory().length ? `<button type="button" data-seek="history" class="w-full ${SEEK_OFF}">Скопировать последние партии (${readHistory().length})</button>` : ''}
+        ${historyButtons()}
             ${gamesStatusHtml()}
         <button type="button" data-seek="reset" class="w-full ${SEEK_OFF}">${armedAction === 'reset' ? 'Точно стереть партию?' : 'Новая партия'}</button>`;
     }
@@ -4724,7 +4743,15 @@
         return;
       }
       if (action === 'history') {
-        copyTextToClipboard(historyText(), 'Партии скопированы, пришлите их в чат');
+        const list = newGames();
+        copyTextToClipboard(historyText(list), 'Новые партии скопированы, пришлите их в чат').then((done) => {
+          if (done) markCopied(list.map((r) => r.id));
+          renderSeeker();
+        });
+        return;
+      }
+      if (action === 'historyall') {
+        copyTextToClipboard(historyText(readHistory()), 'Скопированы все сохранённые партии');
         return;
       }
       if (action === 'gamesconnect') { connectGames(); return; }

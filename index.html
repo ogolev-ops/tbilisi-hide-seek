@@ -4056,7 +4056,7 @@
         const realZone = gameOn() && isReal() && isZone();
         bottom = `${statusChipHtml()}
           ${gameOn() ? (realZone ? `<button type="button" data-ui="search" class="u-foundfab">${uIcon('flag', 20)}Нашёл</button>` : `<button type="button" data-ui="search" class="u-searchfab u-glass" aria-label="Он здесь?">${uIcon('search', 26)}</button>`) : ''}
-          ${gameOn() ? `<button type="button" data-seek="locate" class="u-fab u-glass u-follow${isReal() && seek.follow !== false ? ' on' : ''}" aria-label="${isReal() ? 'Пин за мной' : 'Пин ко мне'}">${uIcon('locate', 22)}</button>` : ''}
+          ${gameOn() ? `<button type="button" data-seek="${isReal() ? 'locate' : 'pinback'}" class="u-fab u-glass u-follow${isReal() && seek.follow !== false ? ' on' : ''}" aria-label="${isReal() ? 'Пин за мной' : 'Пин туда, где вы сейчас'}">${uIcon('locate', 22)}</button>` : ''}
           ${gameOn() && isReal() && seek.follow === false ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${seek.pin.map((v) => v.toFixed(5)).join(',')}&travelmode=transit" target="_blank" rel="noopener" class="u-fab u-glass u-route" aria-label="Маршрут до пина">${uIcon('route', 19)}</a>` : ''}
           <button type="button" data-ui="pick" class="u-askfab${cursed ? ' cursed' : ''}" aria-label="Задать вопрос">${uIcon('ask', 34)}</button>`;
       }
@@ -4265,6 +4265,12 @@
       } else if (action === 'locate') {
         seek.follow = true;
         locateMe();
+        return;
+      } else if (action === 'pinback') {
+        // Игра на экране: пин обратно туда, где ищущие сейчас (откуда задан прошлый вопрос)
+        if (!gameOn()) return;
+        setPin(seek.game.at);
+        map.panTo(seek.pin);
         return;
       } else if (action === 'tostart') {
         seek.follow = false;

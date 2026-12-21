@@ -3006,11 +3006,11 @@
     ];
     const categoryOf = (type) => CATEGORIES.findIndex((c) => c.types.includes(type));
     const CARDS = {
-      b3: { n: 25, min: 5, name: '+5 мин' },
-      b6: { n: 15, min: 10, name: '+10 мин' },
-      b9: { n: 10, min: 15, name: '+15 мин' },
-      b12: { n: 3, min: 20, name: '+20 мин' },
-      b18: { n: 2, min: 30, name: '+30 мин' },
+      b3: { n: 25, min: 5, worth: 3, name: '+5 мин' },
+      b6: { n: 15, min: 10, worth: 6, name: '+10 мин' },
+      b9: { n: 10, min: 15, worth: 9, name: '+15 мин' },
+      b12: { n: 3, min: 20, worth: 12, name: '+20 мин' },
+      b18: { n: 2, min: 30, worth: 18, name: '+30 мин' },
       veto: { n: 4, worth: 9, name: 'Вето', text: 'Вопрос остаётся без ответа, но считается заданным.' },
       random: { n: 4, worth: 8, name: 'Случайный вопрос', text: 'Вместо вашего вопроса задаётся другой из той же группы.' },
       swap1: { n: 4, worth: 6, name: 'Сбросить 1, взять 2', text: 'Прячущийся обновляет руку.' },
@@ -3097,7 +3097,9 @@
       game.log.push({ t: game.clock, id, text });
       if (show) game.reveal.push({ id, text });
     }
-    const worthOf = (id) => CARDS[id].min || CARDS[id].worth;
+    // Ценность карты для прячущегося. У бонусов — прежняя шкала (3–18): после подорожания бонусов до 5–30 мин
+    // он иначе копил бы их и выбрасывал проклятия. Платится бонус по min
+    const worthOf = (id) => CARDS[id].worth || CARDS[id].min;
     // Проклятия прячущийся ценит выше бонусов: их надо успеть сыграть
     const appeal = (id) => worthOf(id) + (CARDS[id].curse ? 6 : 0);
     const dropCard = (id) => {

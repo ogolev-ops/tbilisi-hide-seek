@@ -2800,10 +2800,13 @@
     }
     // Без промзон — с 23.12.2026, чтобы задание того дня, когда вышла правка, не сменилось
     const dailyAccess = (date) => (date >= '2026-12-23' ? 2 : true);
+    // Без тупиков у рельсов — с 24.12.2026, по той же причине
+    const dailyTight = (date) => date >= '2026-12-24';
     function dailyKey(date) {
       const rnd = seededRandom(`hide-seek-tbilisi:${date}`);
       const mins = reachMinutes([startPoint.lat, startPoint.lng]);
-      const pool = dailyAccess(date) === 2 ? zoneSafe() : zoneOpen();
+      const all = dailyAccess(date) === 2 ? zoneSafe() : zoneOpen();
+      const pool = dailyTight(date) ? all.filter((p) => !isTight([p[1], p[2]])) : all;
       const around = (i) => pool.filter((p) => planar([p[1], p[2]], [HIDE_STOPS[i][1], HIDE_STOPS[i][2]]) <= ZONE_RADIUS);
       const ok = mins.map((m, i) => [m, i]).filter(([m, i]) => m <= REACH.limit && (pool === zoneOpen() || around(i).length)).map(([, i]) => i);
       const stopIndex = ok[Math.floor(rnd() * ok.length)];
@@ -2816,7 +2819,7 @@
       const from = [startPoint.lat, startPoint.lng];
       seek = {
         ...newSeek(),
-        game: { key: dailyKey(date), zone: true, access: dailyAccess(date), daily: date, at: from, from, clock: 0, searches: [], status: 'play', cards: newCards(real), curse: null, log: [], reveal: [],
+        game: { key: dailyKey(date), zone: true, access: dailyAccess(date), ...(dailyTight(date) ? { tight: true } : {}), daily: date, at: from, from, clock: 0, searches: [], status: 'play', cards: newCards(real), curse: null, log: [], reveal: [],
           ...(real ? { real: true, practice: false, startedAt: Date.now(), pausedAt: null, extra: 0, carry: [] } : {}) }
       };
       seek.pin = from;
@@ -2882,7 +2885,7 @@
       showToast('Определяю ваше место…');
       navigator.geolocation.getCurrentPosition((p) => go(p.coords.accuracy <= 300 ? [p.coords.latitude, p.coords.longitude] : null), () => go(null), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
     }
-    const offNow = (zone) => (zone && readBlocked().length ? { off: readBlocked().map((b) => b.p) } : {});
+    const offNow = (zone) => (zone ? { tight: true, ...(readBlocked().length ? { off: readBlocked().map((b) => b.p) } : {}) } : {});
     function startReal(secret, practice, zone = false, spot = undefined) {
       const salt = Math.random().toString(36).slice(2);
       const cards = newCards(true);
@@ -3698,6 +3701,10 @@
       }
       return softSet.has((Math.round(((point[1] - 44.8) * GEO_KX) / ZONE_STEP) + 200) * 1000 + Math.round(((point[0] - 41.73) * GEO_KY) / ZONE_STEP) + 300);
     }
+    // Тупики вплотную к рельсам: дорожка есть, но кончается у чужих дворов или на склоне. Клетки сетки ZONE_STEP.
+    // Закрыты 22.12.2026 только для новых партий (tight), начатые считаются по прежним местам
+    const TIGHT_SPOTS = new Set(['-25,-12', '-17,-77', '129,-125', '132,-128', '24,-65', '177,-185', '-57,212']);
+    const isTight = (point) => TIGHT_SPOTS.has(`${Math.round(((point[1] - 44.8) * GEO_KX) / ZONE_STEP)},${Math.round(((point[0] - 41.73) * GEO_KY) / ZONE_STEP)}`);
     // Безопасные места и края промзон, одним списком
     function zoneRisky() {
       if (!riskPoints) riskPoints = zoneOpen().filter((pt) => isSoft([pt[1], pt[2]]) || !isNoHide([pt[1], pt[2]]));
@@ -3709,7 +3716,7 @@
       const { key, access } = seek.game;
       if (softExitMemo.key !== key) {
         const at = [secretStop()[1], secretStop()[2]];
-        const exit = access === 3 && isNoHide(at) ? zoneSafe().reduce((best, p) => {
+        const exit = access === 3 && isNoHide(at) ? zoneSafe().filter((p) => !seek.game.tight || !isTight([p[1], p[2]])).reduce((best, p) => {
           const d = planar(at, [p[1], p[2]]);
           return d < best.d ? { d, at: [p[1], p[2]] } : best;
         }, { d: Infinity, at: null }).at : null;
@@ -3816,7 +3823,7 @@
       const stop = HIDE_STOPS[stopIndex];
       const blocked = SIM ? [] : readBlocked();
       const spots = (soft ? zoneRisky() : zoneSafe()).filter((p) => planar([p[1], p[2]], [stop[1], stop[2]]) <= ZONE_RADIUS
-        && (!soft || isNoHide([p[1], p[2]])) && !blockedNear([p[1], p[2]], blocked));
+        && (!soft || isNoHide([p[1], p[2]])) && !isTight([p[1], p[2]]) && !blockedNear([p[1], p[2]], blocked));
       if (!spots.length) return null;
       const spot = pickOne(spots);
       return [spot[1], spot[2]];
@@ -3866,7 +3873,12 @@
       return options.find((_, i) => { roll -= HIDE_PICKS[i]; return roll < 0; }) || options[0];
     }
     // Отметки «не пройти» партия запоминает на старте: поставленные по ходу список мест не меняют
-    const candidates = () => (seek.game && seek.game.off ? zoneCandidates().filter((p) => !seek.game.off.some((b) => planar(b, [p[1], p[2]]) <= BLOCK_RADIUS)) : zoneCandidates());
+    const candidates = () => {
+      const { off, tight } = seek.game || {};
+      const list = zoneCandidates();
+      if (!isZone() || (!off && !tight)) return list;
+      return list.filter((p) => !(tight && isTight([p[1], p[2]])) && !(off && off.some((b) => planar(b, [p[1], p[2]]) <= BLOCK_RADIUS)));
+    };
     const zoneCandidates = () => (isZone() ? (seek.game.access === 3 ? zoneRisky() : seek.game.access === 2 ? zoneSafe() : seek.game.access ? zoneOpen() : zoneSpots()) : HIDE_STOPS);
     const zoneArea = (n) => (n * ZONE_STEP * ZONE_STEP) / 1e6;
     let remainingMemo = { key: '', value: null };

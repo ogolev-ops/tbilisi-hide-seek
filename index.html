@@ -357,6 +357,7 @@
     .u-game { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--u-line); color: var(--u-txt); background: none; border-left: 0; border-right: 0; border-top: 0; width: 100%; text-align: left; cursor: pointer; font-family: inherit; }
     .u-game:hover { background: rgba(255,255,255,0.03); }
     .u-lbtn { padding: 6px 10px; border-radius: 8px; border: 0; background: transparent; color: #c9d1d9; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .u-lsep { width: 1px; height: 18px; margin: 0 3px; flex: none; background: rgba(255,255,255,.3); }
     .u-lbtn.on { background: var(--u-acc); color: #fff; }
     #layerSwitcher { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 52px); right: 12px; z-index: 1006; }
     .leaflet-control-zoom { display: none; }
@@ -393,6 +394,8 @@
       <button type="button" data-layer="satellite" class="layer-btn u-lbtn">Спутник</button>
       <button type="button" data-layer="streets" class="layer-btn u-lbtn">Улицы</button>
       <button type="button" data-layer="osm" class="layer-btn u-lbtn">OSM</button>
+      <span class="u-lsep" aria-hidden="true"></span>
+      <button type="button" id="hazeBtn" class="u-lbtn" aria-pressed="true">Дымка</button>
     </div>
     <div id="uBottom"></div>
     <div id="uAnswer"></div>
@@ -2245,6 +2248,7 @@
       if (!gameOn() || !isReal()) return;
       checkUTurn();
       if (checkSpotGps(pos.coords.speed)) return;
+      drawNoHideForced();
       autoThermo();
       if (seek.follow !== false && !pointerDown && Date.now() - lastFollow > 4000 && map.distance(me.pos, seek.pin) > 15) {
         lastFollow = Date.now();
@@ -3536,7 +3540,69 @@
       document.querySelector('#noHideBlur feGaussianBlur').setAttribute('stdDeviation', Math.max(2, Math.min(14, 5 * 2 ** (map.getZoom() - 14))));
     }
     map.on('zoomend', noHideSoften);
-    map.on('layeradd', (e) => { if (Object.values(baseLayers).includes(e.layer)) noHideSoften(); });
+    map.on('layeradd', (e) => { if (Object.values(baseLayers).includes(e.layer)) { noHideSoften(); drawNoHideForced(); } });
+    // Дымку можно выключить кнопкой в меню слоёв. Но участок, где стоит пин, и участок рядом с игроком (живая игра) видны всегда,
+    // с чётким контуром. Рядом — 30 м или погрешность GPS, если она больше (до 60 м); гаснет на 15 м дальше, чтобы не мигать
+    const hazeOn = () => storageGet('hs_haze') !== 'off';
+    const NO_HIDE_NEAR = [30, 60, 15];
+    const noHideForced = L.layerGroup().addTo(map);
+    let noHideForcedKey = '';
+    let noHideNear = [];
+    let noHideToldAt = 0;
+    function noHideDist([lat, lng], k) {
+      if (noHideAt({ lat, lng }) === k) return 0;
+      const [x, y] = [(lng - 44.8) * GEO_KX, (lat - 41.73) * GEO_KY];
+      let best = Infinity;
+      noHideRings[k].forEach((ring) => ring.forEach(([ax, ay], i) => {
+        const [bx, by] = ring[(i || ring.length) - 1];
+        const [dx, dy] = [bx - ax, by - ay];
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+        best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+      }));
+      return best;
+    }
+    function drawNoHideForced() {
+      const works = appRole === 'seeker' && (!seek.game || seek.game.access === 2);
+      const here = works && gameOn() && isReal() ? meNow() : null;
+      const near = here ? noHideRings.map((_, k) => k).filter((k) => {
+        const r = Math.max(NO_HIDE_NEAR[0], Math.min(NO_HIDE_NEAR[1], here.acc)) + (noHideNear.includes(k) ? NO_HIDE_NEAR[2] : 0);
+        const [dLat, dLng] = [r / GEO_KY, r / GEO_KX];
+        const box = noHideBounds[k];
+        if (here.pos[0] < box.getSouth() - dLat || here.pos[0] > box.getNorth() + dLat || here.pos[1] < box.getWest() - dLng || here.pos[1] > box.getEast() + dLng) return false;
+        return noHideDist(here.pos, k) <= r;
+      }) : [];
+      // Не чаще раза в 3 минуты: из автобуса мимо промзон таких мест десятки
+      if (near.some((k) => !noHideNear.includes(k)) && Date.now() - noHideToldAt > 180000) {
+        noHideToldAt = Date.now();
+        showToast('Рядом закрытое место, на карте оно обведено. Его там нет, не заходите');
+      }
+      noHideNear = near;
+      const atPin = works && !hazeOn() ? noHideAt({ lat: seek.pin[0], lng: seek.pin[1] }) : -1;
+      const list = [...new Set([...near, ...(atPin < 0 ? [] : [atPin])])];
+      const key = `${list}|${hazeOn()}|${activeLayerKey}`;
+      if (key === noHideForcedKey) return;
+      noHideForcedKey = key;
+      noHideForced.clearLayers();
+      list.forEach((k) => {
+        const shape = noHideShape(noHideRings[k]);
+        if (!hazeOn()) L.polygon(shape, { interactive: false, stroke: false, ...noHideTint() }).addTo(noHideForced);
+        L.polygon(shape, { interactive: false, fill: false, color: '#d1d5db', weight: 1.5, opacity: 0.9 }).addTo(noHideForced);
+      });
+    }
+    function showHazeBtn() {
+      const btn = document.getElementById('hazeBtn');
+      btn.classList.toggle('on', hazeOn());
+      btn.setAttribute('aria-pressed', hazeOn());
+    }
+    showHazeBtn();
+    document.getElementById('hazeBtn').addEventListener('click', () => {
+      storageSet('hs_haze', hazeOn() ? 'off' : 'on');
+      showHazeBtn();
+      showNoHideEdge(null);
+      renderSeeker();
+      showToast(seek.game && seek.game.access !== 2 ? 'Эта партия начата по старым правилам, дымки в ней нет'
+        : hazeOn() ? 'Дымка: там его нет' : 'Дымка скрыта. Закрытое место покажу, если пин попадёт в него или вы подойдёте близко');
+    });
     function drawNoHide() {
       if (!noHideLayer) {
         noHideLayer = L.polygon(noHideRings.map(noHideShape), { interactive: false, stroke: false, smoothFactor: 1 });
@@ -3740,7 +3806,8 @@
     function drawSeekerMap(area, stops, alive) {
       seekLayer.clearLayers();
       // Дымка под затемнением: там, где область уже отсечена, она гаснет вместе с картой
-      if (!seek.game || seek.game.access === 2) drawNoHide();
+      if (hazeOn() && (!seek.game || seek.game.access === 2)) drawNoHide();
+      drawNoHideForced();
       const world = ringToFeature(BIG_BOX);
       const mask = area ? geoCut('difference', world, area) : world;
       L.geoJSON(mask, { interactive: false, style: { stroke: false, fillColor: '#05070a', fillOpacity: 0.68 } }).addTo(seekLayer);

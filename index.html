@@ -473,7 +473,11 @@
       [41.72358,44.70271],[41.7176,44.70239]
     ];
 
-    let polygonCoords = ORIGINAL_POLYGON_LAT_LNG.map((p) => [p[0], p[1]]);
+    // С 22.12.2026 края срезаны (верх Авчалы, Поничала, дальний Самгори с Орхеви): они затягивали партии.
+    // Новые партии помечены map: 2, начатые раньше доигрываются на прежней границе
+    const TRIMMED_POLYGON_LAT_LNG = [[41.80866,44.73575],[41.81021,44.73708],[41.81123,44.73913],[41.82037,44.76968],[41.82151,44.8035],[41.8289,44.8109],[41.83107,44.81244],[41.8321,44.81432],[41.83252,44.81659],[41.83013,44.83035],[41.82629,44.84252],[41.82161,44.85198],[41.81645,44.85828],[41.79876,44.868],[41.77549,44.88835],[41.76221,44.89763],[41.71582,44.92042],[41.71392,44.9205],[41.69336,44.91545],[41.67183,44.90843],[41.66306,44.90458],[41.66158,44.90317],[41.66082,44.90165],[41.66039,44.89929],[41.66,44.88485],[41.66031,44.85907],[41.66358,44.84612],[41.66508,44.81741],[41.66797,44.80284],[41.67178,44.79426],[41.68328,44.77538],[41.70412,44.72127],[41.70955,44.71014],[41.71337,44.70496],[41.71762,44.70252],[41.7238,44.70286],[41.73223,44.70709],[41.74884,44.7195],[41.75738,44.72355],[41.76616,44.72578],[41.78391,44.72641],[41.79292,44.72789]];
+
+    let polygonCoords = TRIMMED_POLYGON_LAT_LNG;
 
     let turfPolygon = null;
     // СТАРТ — метро «Вокзальная площадь»: остановки вокруг почти поровну во все стороны (45% севернее, 58% восточнее),
@@ -656,6 +660,39 @@
       }
     }
 
+    // Какая граница у текущей партии. Без партии показываем новую
+    const onNewMap = () => (seek.game ? seek.game.map === 2 : seek.live ? seek.map === 2 : true);
+    let trimmedTurf = null;
+    function insideTrimmed([lat, lng]) {
+      if (!trimmedTurf) trimmedTurf = turf.polygon([[...TRIMMED_POLYGON_LAT_LNG, TRIMMED_POLYGON_LAT_LNG[0]].map(([a, b]) => [b, a])]);
+      return turf.booleanPointInPolygon([lng, lat], trimmedTurf);
+    }
+    // Остановки, которые играют на новой границе. Из списка ничего не удаляем: в записях партий стоят номера
+    let stopsOn = null;
+    const stopOn = (i) => {
+      if (!stopsOn) {
+        // Круг 600 м должен целиком помещаться внутри, как и на прежней границе
+        const ring = TRIMMED_POLYGON_LAT_LNG.map(toXY);
+        stopsOn = HIDE_STOPS.map((s) => insideTrimmed([s[1], s[2]]) && ring.every((a, k) => {
+          const b = ring[(k + 1) % ring.length];
+          const [x, y] = toXY([s[1], s[2]]);
+          const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+          const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)));
+          return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) >= 590;
+        }));
+      }
+      return stopsOn[i];
+    };
+    let trimmedStops = null;
+    const newStops = () => trimmedStops || (trimmedStops = HIDE_STOPS.filter((_, i) => stopOn(i)));
+    function applyBorder() {
+      const want = onNewMap() ? TRIMMED_POLYGON_LAT_LNG : ORIGINAL_POLYGON_LAT_LNG;
+      if (want === polygonCoords) return;
+      polygonCoords = want;
+      zonePolygon.setLatLngs(want);
+      rebuildTurfGeometry();
+    }
+
     function updateStartMarker() {
       startMarker.setLatLng([startPoint.lat, startPoint.lng]);
       startMarker.bindPopup(`
@@ -680,6 +717,7 @@
     }
 
     function fitToPolygon() {
+      applyBorder();
       map.fitBounds(zonePolygon.getBounds(), { padding: window.innerWidth < 768 ? [10, 10] : [36, 36] });
     }
 
@@ -2692,7 +2730,7 @@
 
     // Пробная прогулка: остановка прячется рядом, чтобы пройти всю игру пешком
     function practiceSecret(from) {
-      const near = HIDE_STOPS.map((s, i) => ({ i, d: planar(from, [s[1], s[2]]) })).sort((a, b) => a.d - b.d);
+      const near = HIDE_STOPS.map((s, i) => ({ i, d: planar(from, [s[1], s[2]]) })).filter((s) => stopOn(s.i)).sort((a, b) => a.d - b.d);
       if (near[0].d > 2000) return null;
       const pool = near.filter((s) => s.d >= 250 && s.d <= 900);
       return pickOne(pool.length ? pool : near.slice(1, 5)).i;
@@ -2783,7 +2821,7 @@
     // Загадать остановку, до которой от старта не дольше REACH.limit минут
     function reachableSecret(from) {
       const mins = reachMinutes(from);
-      const ok = mins.map((m, i) => [m, i]).filter(([m]) => m <= REACH.limit).map(([, i]) => i);
+      const ok = mins.map((m, i) => [m, i]).filter(([m, i]) => m <= REACH.limit && stopOn(i)).map(([, i]) => i);
       return ok.length ? pickOne(ok) : null;
     }
     // Задание дня: у всех в этот день одно и то же укрытие, старт с Вокзальной площади
@@ -2806,9 +2844,9 @@
       const rnd = seededRandom(`hide-seek-tbilisi:${date}`);
       const mins = reachMinutes([startPoint.lat, startPoint.lng]);
       const all = dailyAccess(date) === 2 ? zoneSafe() : zoneOpen();
-      const pool = dailyTight(date) ? all.filter((p) => !isTight([p[1], p[2]])) : all;
+      const pool = dailyTight(date) ? all.filter((p) => p.on && !isTight([p[1], p[2]])) : all;
       const around = (i) => pool.filter((p) => planar([p[1], p[2]], [HIDE_STOPS[i][1], HIDE_STOPS[i][2]]) <= ZONE_RADIUS);
-      const ok = mins.map((m, i) => [m, i]).filter(([m, i]) => m <= REACH.limit && (pool === zoneOpen() || around(i).length)).map(([, i]) => i);
+      const ok = mins.map((m, i) => [m, i]).filter(([m, i]) => m <= REACH.limit && (!dailyTight(date) || stopOn(i)) && (pool === zoneOpen() || around(i).length)).map(([, i]) => i);
       const stopIndex = ok[Math.floor(rnd() * ok.length)];
       const spots = around(stopIndex);
       const spot = spots[Math.floor(rnd() * spots.length)];
@@ -2819,7 +2857,7 @@
       const from = [startPoint.lat, startPoint.lng];
       seek = {
         ...newSeek(),
-        game: { key: dailyKey(date), zone: true, access: dailyAccess(date), ...(dailyTight(date) ? { tight: 2 } : {}), daily: date, at: from, from, clock: 0, searches: [], status: 'play', cards: newCards(real), curse: null, log: [], reveal: [],
+        game: { key: dailyKey(date), zone: true, access: dailyAccess(date), ...(dailyTight(date) ? { tight: 2, map: 2 } : {}), daily: date, at: from, from, clock: 0, searches: [], status: 'play', cards: newCards(real), curse: null, log: [], reveal: [],
           ...(real ? { real: true, practice: false, startedAt: Date.now(), pausedAt: null, extra: 0, carry: [] } : {}) }
       };
       seek.pin = from;
@@ -2885,7 +2923,7 @@
       showToast('Определяю ваше место…');
       navigator.geolocation.getCurrentPosition((p) => go(p.coords.accuracy <= 300 ? [p.coords.latitude, p.coords.longitude] : null), () => go(null), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
     }
-    const offNow = (zone) => (zone ? { tight: 2, ...(readBlocked().length ? { off: readBlocked().map((b) => b.p) } : {}) } : {});
+    const offNow = (zone) => ({ map: 2, ...(zone ? { tight: 2, ...(readBlocked().length ? { off: readBlocked().map((b) => b.p) } : {}) } : {}) });
     function startReal(secret, practice, zone = false, spot = undefined) {
       const salt = Math.random().toString(36).slice(2);
       const cards = newCards(true);
@@ -2925,7 +2963,7 @@
       const truth = test(question, infoOf(secretStop()));
       const share = stops.filter((s) => test(question, infoOf(s)) === truth).length / stops.length;
       // Хорошие карты придерживают до опасных вопросов
-      if (share > 0.6 || Math.random() > (stops.length <= 80 * (candidates().length / HIDE_STOPS.length) ? 0.8 : 0.35)) return null;
+      if (share > 0.6 || Math.random() > (stops.length <= 80 * (candidates().length / (onNewMap() ? newStops() : HIDE_STOPS).length) ? 0.8 : 0.35)) return null;
       const others = CATEGORIES[categoryOf(question.type)].types.flatMap((t) => variantsOf(t, question.p || seek.pin)).filter((q) => {
         const { block, once } = QUESTION_TYPES[q.type];
         return !sameQuestion(q, question) && !repeatsOf(q) && !bans.some((b) => sameQuestion(b, q))
@@ -3302,10 +3340,13 @@
 
     // «В гору»: остановки и станции метро не ниже min, ближайшие сначала (высоты узлов считаются один раз)
     let nodeHeights = null;
+    let nodeOn = null;
     function higherSpots(from, min, limit = Infinity) {
       const { nodes } = reachNetwork();
       if (!nodeHeights) nodeHeights = nodes.map((p) => heightAt(p));
-      return nodes.filter((p, i) => nodeHeights[i] >= min && planar(from, p) <= limit).sort((a, b) => planar(from, a) - planar(from, b));
+      if (!nodeOn) nodeOn = nodes.map(insideTrimmed);
+      const trimmed = onNewMap();
+      return nodes.filter((p, i) => nodeHeights[i] >= min && (!trimmed || nodeOn[i]) && planar(from, p) <= limit).sort((a, b) => planar(from, a) - planar(from, b));
     }
     // Куда идти под «В гору»: ближайшая к пину остановка или метро на нужной высоте
     const COMPASS_TO = ['север', 'северо-восток', 'восток', 'юго-восток', 'юг', 'юго-запад', 'запад', 'северо-запад'];
@@ -3317,10 +3358,10 @@
       return { spot, dist: planar(seek.pin, spot), to: COMPASS_TO[(Math.round(turn / (Math.PI / 4)) + 8) % 8] };
     }
     // Всё, что достаточно высоко, внутри границы игры; считается один раз на проклятие
-    const uphillArea = { min: null, shape: null };
+    const uphillArea = { min: null, of: null, shape: null };
     function uphillRegion(min) {
-      if (uphillArea.min !== min) {
-        uphillArea.min = min;
+      if (uphillArea.min !== min || uphillArea.of !== turfPolygon) {
+        Object.assign(uphillArea, { min, of: turfPolygon });
         try { uphillArea.shape = turf.intersect(higherRegion(min - 0.5), turfPolygon); } catch (e) { uphillArea.shape = null; }
       }
       return uphillArea.shape;
@@ -3729,7 +3770,7 @@
       const { key, access } = seek.game;
       if (softExitMemo.key !== key) {
         const at = [secretStop()[1], secretStop()[2]];
-        const exit = access === 3 && isNoHide(at) ? zoneSafe().filter((p) => !seek.game.tight || !isTight([p[1], p[2]], seek.game.tight)).reduce((best, p) => {
+        const exit = access === 3 && isNoHide(at) ? zoneSafe().filter((p) => (p.on || seek.game.map !== 2) && (!seek.game.tight || !isTight([p[1], p[2]], seek.game.tight))).reduce((best, p) => {
           const d = planar(at, [p[1], p[2]]);
           return d < best.d ? { d, at: [p[1], p[2]] } : best;
         }, { d: Infinity, at: null }).at : null;
@@ -3812,16 +3853,21 @@
         });
         const seen = new Map();
         const r = Math.ceil(ZONE_RADIUS / ZONE_STEP);
-        HIDE_STOPS.forEach((stop) => {
+        HIDE_STOPS.forEach((stop, k) => {
+          const on = stopOn(k); // место рядом с остановкой новой границы
           const [x, y] = toXY([stop[1], stop[2]]);
           const [i0, j0] = [Math.round(x / ZONE_STEP), Math.round(y / ZONE_STEP)];
           for (let i = i0 - r; i <= i0 + r; i++) {
             for (let j = j0 - r; j <= j0 + r; j++) {
               const id = `${i},${j}`;
-              if (seen.has(id) || Math.hypot(i * ZONE_STEP - x, j * ZONE_STEP - y) > ZONE_RADIUS) continue;
+              if (Math.hypot(i * ZONE_STEP - x, j * ZONE_STEP - y) > ZONE_RADIUS) continue;
+              if (seen.has(id)) {
+                if (on && seen.get(id)) seen.get(id).on = true;
+                continue;
+              }
               const xy = [i * ZONE_STEP, j * ZONE_STEP];
               const pt = nearRiver(xy) ? null : ['z', Number((41.73 + xy[1] / GEO_KY).toFixed(6)), Number((44.8 + xy[0] / GEO_KX).toFixed(6)), 'Место в зоне'];
-              if (pt) pt.open = canReach(i, j);
+              if (pt) Object.assign(pt, { open: canReach(i, j), on });
               seen.set(id, pt);
             }
           }
@@ -3836,7 +3882,7 @@
       const stop = HIDE_STOPS[stopIndex];
       const blocked = SIM ? [] : readBlocked();
       const spots = (soft ? zoneRisky() : zoneSafe()).filter((p) => planar([p[1], p[2]], [stop[1], stop[2]]) <= ZONE_RADIUS
-        && (!soft || isNoHide([p[1], p[2]])) && !isTight([p[1], p[2]]) && !blockedNear([p[1], p[2]], blocked));
+        && p.on && (!soft || isNoHide([p[1], p[2]])) && !isTight([p[1], p[2]]) && !blockedNear([p[1], p[2]], blocked));
       if (!spots.length) return null;
       const spot = pickOne(spots);
       return [spot[1], spot[2]];
@@ -3869,13 +3915,13 @@
     function chooseHideout(from, risky = false) {
       const mins = reachMinutes(from);
       if (risky && Math.random() < SOFT_CHANCE) {
-        for (const stop of shuffled(mins.map((_, i) => i).filter((i) => mins[i] <= REACH.limit))) {
+        for (const stop of shuffled(mins.map((_, i) => i).filter((i) => mins[i] <= REACH.limit && stopOn(i)))) {
           const spot = zoneSpotNear(stop, true);
           if (spot) return { stop, spot };
         }
       }
       const options = [];
-      for (const stop of shuffled(mins.map((_, i) => i).filter((i) => mins[i] <= REACH.limit))) {
+      for (const stop of shuffled(mins.map((_, i) => i).filter((i) => mins[i] <= REACH.limit && stopOn(i)))) {
         const spot = zoneSpotNear(stop);
         if (spot) options.push({ stop, spot, hard: hideDifficulty(spot, mins[stop]) });
         if (options.length === HIDE_PICKS.length) break;
@@ -3889,14 +3935,16 @@
     const candidates = () => {
       const { off, tight } = seek.game || {};
       const list = zoneCandidates();
-      if (!isZone() || (!off && !tight)) return list;
-      return list.filter((p) => !(tight && isTight([p[1], p[2]], tight)) && !(off && off.some((b) => planar(b, [p[1], p[2]]) <= BLOCK_RADIUS)));
+      if (!isZone()) return onNewMap() ? newStops() : list;
+      const trimmed = onNewMap();
+      if (!off && !tight && !trimmed) return list;
+      return list.filter((p) => !(trimmed && !p.on) && !(tight && isTight([p[1], p[2]], tight)) && !(off && off.some((b) => planar(b, [p[1], p[2]]) <= BLOCK_RADIUS)));
     };
     const zoneCandidates = () => (isZone() ? (seek.game.access === 3 ? zoneRisky() : seek.game.access === 2 ? zoneSafe() : seek.game.access ? zoneOpen() : zoneSpots()) : HIDE_STOPS);
     const zoneArea = (n) => (n * ZONE_STEP * ZONE_STEP) / 1e6;
     let remainingMemo = { key: '', value: null };
     function remainingStops() {
-      const memo = JSON.stringify([isZone(), seek.questions, seek.game && seek.game.searches, seek.game && seek.game.key]);
+      const memo = JSON.stringify([isZone(), onNewMap(), seek.questions, seek.game && seek.game.searches, seek.game && seek.game.key]);
       if (remainingMemo.key !== memo) remainingMemo = { key: memo, value: countRemaining() };
       return remainingMemo.value;
     }
@@ -3950,6 +3998,7 @@
 
     function renderSeeker() {
       if (SIM) return;
+      applyBorder();
       if (appRole !== 'seeker' || !turfPolygon) return;
       if (thermoClamps()) seek.pin = thermoPoint(seek.pin);
       const { stops, emptiedBy } = remainingStops();
@@ -4975,7 +5024,7 @@
           const zone = action === 'startzonescreen';
           const start = pickOne(SCREEN_STARTS);
           const hide = zone ? chooseHideout(start.pos) : null;
-          const stop = hide ? hide.stop : Math.floor(Math.random() * HIDE_STOPS.length);
+          const stop = hide ? hide.stop : HIDE_STOPS.indexOf(pickOne(newStops()));
           seek = {
             ...newSeek(),
             pin: start.pos,
@@ -4991,6 +5040,7 @@
         return;
       } else if (action === 'live') {
         seek.live = true;
+        seek.map = 2;
       } else if (action === 'giveup') {
         if (confirmTwice('giveup')) {
           finishGame('gaveup');
@@ -5244,7 +5294,7 @@
       const start = setup ? setup.start : SCREEN_STARTS[g % SCREEN_STARTS.length];
       const hide = setup ? null : chooseHideout(start.pos);
       const key = setup ? setup.key : zoneKey('sim' + g, hide.stop, hide.spot);
-      seek = { ...newSeek(), pin: start.pos, game: { key, zone: true, access: setup ? setup.access || true : 2, at: start.pos, start: start.name, clock: 0, searches: [], status: 'play', cards: newCards(Boolean(setup && setup.real)), curses: [], log: [], reveal: [], extra: 0, carry: [] } };
+      seek = { ...newSeek(), pin: start.pos, game: { key, zone: true, access: setup ? setup.access || true : 2, ...(setup ? { map: setup.map, tight: setup.tight, off: setup.off } : { map: 2, tight: 2 }), at: start.pos, start: start.name, clock: 0, searches: [], status: 'play', cards: newCards(Boolean(setup && setup.real)), curses: [], log: [], reveal: [], extra: 0, carry: [] } };
       const game = seek.game;
       let small = null;
       let asked = 0;
@@ -5296,7 +5346,7 @@
 
     // ----- Профиль игрока и его статистика по записям
     function simReplay(rec, each) {
-      seek = { ...newSeek(), game: { key: btoa(`p:${rec.stop}:${rec.spot[0]}:${rec.spot[1]}`), zone: true, access: (rec.game && rec.game.access) || true, at: [0, 0], clock: 0, searches: [], status: 'play', curses: [], log: [], reveal: [] } };
+      seek = { ...newSeek(), game: { key: btoa(`p:${rec.stop}:${rec.spot[0]}:${rec.spot[1]}`), zone: true, access: (rec.game && rec.game.access) || true, map: rec.game && rec.game.map, tight: rec.game && rec.game.tight, off: rec.game && rec.game.off, at: [0, 0], clock: 0, searches: [], status: 'play', curses: [], log: [], reveal: [] } };
       (rec.questions || []).forEach((q, i) => {
         seek.questions = rec.questions.slice(0, i).map((x) => ({ ...x }));
         each(q, remainingStops().stops);
@@ -5508,7 +5558,7 @@
       const p = q && (q.type === 'thermo' ? q.a : q.p);
       return { name: '', pos: p || [startPoint.lat, startPoint.lng] };
     }
-    const simSetup = (d) => ({ key: btoa(`r:${d.stop}:${d.spot[0]}:${d.spot[1]}`), start: simStartOf(d), real: simKindOf(d) === 'real', access: d.game && d.game.access });
+    const simSetup = (d) => ({ key: btoa(`r:${d.stop}:${d.spot[0]}:${d.spot[1]}`), start: simStartOf(d), real: simKindOf(d) === 'real', access: d.game && d.game.access, map: d.game && d.game.map, tight: d.game && d.game.tight, off: d.game && d.game.off });
     async function runSimsInPage(id) {
       if (simJob) return;
       const d = simGames().find((x) => x.id === id);

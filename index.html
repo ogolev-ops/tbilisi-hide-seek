@@ -2081,7 +2081,7 @@
       metro: { n: 2, real: 2, worth: 8, curse: true, name: 'Только метро', cost: 'сбросить карту', text: '45 минут из транспорта можно только метро. Автобусы, маршрутки и канатка нельзя, пешком можно. Едете в автобусе — выйдите на следующей остановке.' },
       chalice: { n: 1, real: 1, worth: 4, curse: true, name: 'Переполненная чаша', cost: 'сбросить карту', text: 'Следующие три вопроса прячущийся выбирает из большего числа карт.' },
       // Новые проклятия (21.12.2026)
-      uphill: { n: 2, real: 2, worth: 8, curse: true, name: 'В гору', cost: 'сбросить карту', text: 'Следующий вопрос можно задать только с места хотя бы на 30 м выше, чем вы сейчас.' },
+      uphill: { n: 2, real: 2, worth: 8, curse: true, name: 'В гору', cost: 'сбросить 2 карты', text: 'Следующий вопрос можно задать только с места хотя бы на 30 м выше, чем вы сейчас.' },
       fog: { n: 2, real: 2, worth: 7, curse: true, name: 'Туман', cost: 'сбросить карту', text: 'Ответы на следующие два вопроса приходят через 15 минут вместо 5.' },
       nometro: { n: 2, real: 2, worth: 8, curse: true, name: 'Без метро', cost: 'сбросить карту', text: '45 минут нельзя ездить на метро. Автобусы, маршрутки, канатка и пешком можно. Едете в метро — выйдите на следующей станции.' },
       sign: { n: 0, real: 1, worth: 7, curse: true, name: 'Грузинская буква', cost: 'сбросить карту', text: 'До следующего вопроса сфотографируйте вывеску, на которой есть выпавшая грузинская буква.' },
@@ -2091,7 +2091,6 @@
     const SIGN_LETTERS = [['ა', 'а'], ['ბ', 'б'], ['გ', 'г'], ['დ', 'д'], ['ე', 'э'], ['ვ', 'в'], ['ზ', 'з'], ['თ', 'т'], ['ი', 'и'], ['კ', 'к'], ['ლ', 'л'], ['მ', 'м'], ['ნ', 'н'], ['ო', 'о'], ['პ', 'п'], ['რ', 'р'], ['ს', 'с'], ['ტ', 'т'], ['უ', 'у'], ['ფ', 'п'], ['ქ', 'к'], ['ღ', 'гх'], ['შ', 'ш'], ['ჩ', 'ч'], ['ც', 'ц'], ['ძ', 'дз'], ['წ', 'ц'], ['ჭ', 'ч'], ['ხ', 'х'], ['ჯ', 'дж']];
     const FOG_MIN = 15; // «Туман»: ответ через 15 минут
     const UPHILL_M = 30; // «В гору»: насколько выше (до 22.12.2026 было 50)
-    const UPHILL_NEAR = 1500; // и не дальше этого от ищущих (было 3000)
     const NOMETRO_MIN = 45; // «Без метро»
     const HANGMAN_WORDS = 'ВЕТЕР ГОРОД УЛИЦА КАРТА РЫНОК СКВЕР ПОЕЗД БИЛЕТ ЗАМОК БЕРЕГ ПЕСОК ЛИМОН СОСНА БАШНЯ ТРОПА КОШКА ПТИЦА ВАГОН СУМКА КНИГА ОКЕАН ПИРОГ ШЛЯПА ЯКОРЬ КУБИК СТЕНА ДВЕРЬ ЗЕМЛЯ ТУМАН СВЕЧА ЗЕРНО'.split(' ');
     const HANGMAN_LIVES = 7;
@@ -2999,12 +2998,12 @@
         dropWorst(1);
         return cast({ until: game.clock + METRO_CURSE_MIN }, CARDS.metro.text);
       }
-      // «В гору»: только если рядом есть остановка или метро на нужной высоте
+      // «В гору»: играется, как бы далеко ни был подъём (в этом сила карты). Нельзя, только если выше некуда
       if (id === 'uphill') {
         const min = Math.round(heightAt(game.at)) + UPHILL_M;
-        if (spare < 1 || !higherSpots(game.at, min, UPHILL_NEAR).length) return false;
+        if (spare < 2 || !higherSpots(game.at, min).length) return false;
         dropCard(id);
-        dropWorst(1);
+        dropWorst(2);
         return cast({ min }, `${CARDS.uphill.text} Нужна высота от ${min} м.`);
       }
       if (id === 'fog') {
@@ -3110,8 +3109,8 @@
     }
 
     // Сколько минут проклятие примерно отнимает у ищущих и сколько карт за него сбрасывают
-    const CURSE_GAIN = { troll: 15, door: 15, agent: 12, hangman: 10, tumble: 10, car: 15, bird: 15, cairn: 15, lemon: 20, egg: 20, right: 10, urban: 8, metro: 15, chalice: 10, uphill: 15, fog: 20, nometro: 15, sign: 15, stairs: 15 };
-    const CURSE_PRICE = { door: 2, hangman: 2, egg: 2, urban: 2, right: 1, metro: 1, chalice: 1, uphill: 1, fog: 1, nometro: 1, sign: 1, stairs: 1 };
+    const CURSE_GAIN = { troll: 15, door: 15, agent: 12, hangman: 10, tumble: 10, car: 15, bird: 15, cairn: 15, lemon: 20, egg: 20, right: 10, urban: 8, metro: 15, chalice: 10, uphill: 20, fog: 20, nometro: 15, sign: 15, stairs: 15 };
+    const CURSE_PRICE = { door: 2, hangman: 2, egg: 2, urban: 2, right: 1, metro: 1, chalice: 1, uphill: 2, fog: 1, nometro: 1, sign: 1, stairs: 1 };
     // Дорожные проклятия идут по часам: пока ищущие заняты заданием, их время пропадает
     const ROAD_CURSES = ['door', 'metro', 'nometro', 'right'];
     const taskCurse = (id) => BLOCK_CURSES.includes(id) || id === 'troll' || id === 'uphill';
@@ -3300,7 +3299,7 @@
 
     // «В гору»: остановки и станции метро не ниже min, ближайшие сначала (высоты узлов считаются один раз)
     let nodeHeights = null;
-    function higherSpots(from, min, limit = 6000) {
+    function higherSpots(from, min, limit = Infinity) {
       const { nodes } = reachNetwork();
       if (!nodeHeights) nodeHeights = nodes.map((p) => heightAt(p));
       return nodes.filter((p, i) => nodeHeights[i] >= min && planar(from, p) <= limit).sort((a, b) => planar(from, a) - planar(from, b));
@@ -3309,7 +3308,7 @@
     const COMPASS_TO = ['север', 'северо-восток', 'восток', 'юго-восток', 'юг', 'юго-запад', 'запад', 'северо-запад'];
     function uphillWay() {
       const c = curseOf('uphill');
-      const spot = c && Math.round(heightAt(seek.pin)) < c.min ? higherSpots(seek.pin, c.min, 20000)[0] : null;
+      const spot = c && Math.round(heightAt(seek.pin)) < c.min ? higherSpots(seek.pin, c.min)[0] : null;
       if (!spot) return null;
       const turn = Math.atan2((spot[1] - seek.pin[1]) * GEO_KX, (spot[0] - seek.pin[0]) * GEO_KY);
       return { spot, dist: planar(seek.pin, spot), to: COMPASS_TO[(Math.round(turn / (Math.PI / 4)) + 8) % 8] };

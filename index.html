@@ -2081,7 +2081,7 @@
       metro: { n: 2, real: 2, worth: 8, curse: true, name: 'Только метро', cost: 'сбросить карту', text: '45 минут из транспорта можно только метро. Автобусы, маршрутки и канатка нельзя, пешком можно. Едете в автобусе — выйдите на следующей остановке.' },
       chalice: { n: 1, real: 1, worth: 4, curse: true, name: 'Переполненная чаша', cost: 'сбросить карту', text: 'Следующие три вопроса прячущийся выбирает из большего числа карт.' },
       // Новые проклятия (21.12.2026)
-      uphill: { n: 2, real: 2, worth: 8, curse: true, name: 'В гору', cost: 'сбросить карту', text: 'Следующий вопрос можно задать только с места хотя бы на 50 м выше, чем вы сейчас.' },
+      uphill: { n: 2, real: 2, worth: 8, curse: true, name: 'В гору', cost: 'сбросить карту', text: 'Следующий вопрос можно задать только с места хотя бы на 30 м выше, чем вы сейчас.' },
       fog: { n: 2, real: 2, worth: 7, curse: true, name: 'Туман', cost: 'сбросить карту', text: 'Ответы на следующие два вопроса приходят через 15 минут вместо 5.' },
       nometro: { n: 2, real: 2, worth: 8, curse: true, name: 'Без метро', cost: 'сбросить карту', text: '45 минут нельзя ездить на метро. Автобусы, маршрутки, канатка и пешком можно. Едете в метро — выйдите на следующей станции.' },
       sign: { n: 0, real: 1, worth: 7, curse: true, name: 'Грузинская буква', cost: 'сбросить карту', text: 'До следующего вопроса сфотографируйте вывеску, на которой есть выпавшая грузинская буква.' },
@@ -2090,7 +2090,8 @@
     // «Грузинская буква»: буква и как она читается (самые редкие — ჰ, ჟ, ყ — не выпадают)
     const SIGN_LETTERS = [['ა', 'а'], ['ბ', 'б'], ['გ', 'г'], ['დ', 'д'], ['ე', 'э'], ['ვ', 'в'], ['ზ', 'з'], ['თ', 'т'], ['ი', 'и'], ['კ', 'к'], ['ლ', 'л'], ['მ', 'м'], ['ნ', 'н'], ['ო', 'о'], ['პ', 'п'], ['რ', 'р'], ['ს', 'с'], ['ტ', 'т'], ['უ', 'у'], ['ფ', 'п'], ['ქ', 'к'], ['ღ', 'гх'], ['შ', 'ш'], ['ჩ', 'ч'], ['ც', 'ц'], ['ძ', 'дз'], ['წ', 'ц'], ['ჭ', 'ч'], ['ხ', 'х'], ['ჯ', 'дж']];
     const FOG_MIN = 15; // «Туман»: ответ через 15 минут
-    const UPHILL_M = 50; // «В гору»: насколько выше
+    const UPHILL_M = 30; // «В гору»: насколько выше (до 22.12.2026 было 50)
+    const UPHILL_NEAR = 1500; // и не дальше этого от ищущих (было 3000)
     const NOMETRO_MIN = 45; // «Без метро»
     const HANGMAN_WORDS = 'ВЕТЕР ГОРОД УЛИЦА КАРТА РЫНОК СКВЕР ПОЕЗД БИЛЕТ ЗАМОК БЕРЕГ ПЕСОК ЛИМОН СОСНА БАШНЯ ТРОПА КОШКА ПТИЦА ВАГОН СУМКА КНИГА ОКЕАН ПИРОГ ШЛЯПА ЯКОРЬ КУБИК СТЕНА ДВЕРЬ ЗЕМЛЯ ТУМАН СВЕЧА ЗЕРНО'.split(' ');
     const HANGMAN_LIVES = 7;
@@ -2998,10 +2999,10 @@
         dropWorst(1);
         return cast({ until: game.clock + METRO_CURSE_MIN }, CARDS.metro.text);
       }
-      // «В гору»: только если рядом (до 3 км) есть место на 50 м выше
+      // «В гору»: только если рядом есть остановка или метро на нужной высоте
       if (id === 'uphill') {
         const min = Math.round(heightAt(game.at)) + UPHILL_M;
-        if (spare < 1 || !higherSpots(game.at, min, 3000).length) return false;
+        if (spare < 1 || !higherSpots(game.at, min, UPHILL_NEAR).length) return false;
         dropCard(id);
         dropWorst(1);
         return cast({ min }, `${CARDS.uphill.text} Нужна высота от ${min} м.`);
@@ -3109,7 +3110,7 @@
     }
 
     // Сколько минут проклятие примерно отнимает у ищущих и сколько карт за него сбрасывают
-    const CURSE_GAIN = { troll: 15, door: 15, agent: 12, hangman: 10, tumble: 10, car: 15, bird: 15, cairn: 15, lemon: 20, egg: 20, right: 10, urban: 8, metro: 15, chalice: 10, uphill: 20, fog: 20, nometro: 15, sign: 15, stairs: 15 };
+    const CURSE_GAIN = { troll: 15, door: 15, agent: 12, hangman: 10, tumble: 10, car: 15, bird: 15, cairn: 15, lemon: 20, egg: 20, right: 10, urban: 8, metro: 15, chalice: 10, uphill: 15, fog: 20, nometro: 15, sign: 15, stairs: 15 };
     const CURSE_PRICE = { door: 2, hangman: 2, egg: 2, urban: 2, right: 1, metro: 1, chalice: 1, uphill: 1, fog: 1, nometro: 1, sign: 1, stairs: 1 };
     // Дорожные проклятия идут по часам: пока ищущие заняты заданием, их время пропадает
     const ROAD_CURSES = ['door', 'metro', 'nometro', 'right'];
@@ -3303,6 +3304,24 @@
       const { nodes } = reachNetwork();
       if (!nodeHeights) nodeHeights = nodes.map((p) => heightAt(p));
       return nodes.filter((p, i) => nodeHeights[i] >= min && planar(from, p) <= limit).sort((a, b) => planar(from, a) - planar(from, b));
+    }
+    // Куда идти под «В гору»: ближайшая к пину остановка или метро на нужной высоте
+    const COMPASS_TO = ['север', 'северо-восток', 'восток', 'юго-восток', 'юг', 'юго-запад', 'запад', 'северо-запад'];
+    function uphillWay() {
+      const c = curseOf('uphill');
+      const spot = c && Math.round(heightAt(seek.pin)) < c.min ? higherSpots(seek.pin, c.min, 20000)[0] : null;
+      if (!spot) return null;
+      const turn = Math.atan2((spot[1] - seek.pin[1]) * GEO_KX, (spot[0] - seek.pin[0]) * GEO_KY);
+      return { spot, dist: planar(seek.pin, spot), to: COMPASS_TO[(Math.round(turn / (Math.PI / 4)) + 8) % 8] };
+    }
+    // Всё, что достаточно высоко, внутри границы игры; считается один раз на проклятие
+    const uphillArea = { min: null, shape: null };
+    function uphillRegion(min) {
+      if (uphillArea.min !== min) {
+        uphillArea.min = min;
+        try { uphillArea.shape = turf.intersect(higherRegion(min - 0.5), turfPolygon); } catch (e) { uphillArea.shape = null; }
+      }
+      return uphillArea.shape;
     }
     function uphillPin() {
       const c = curseOf('uphill');
@@ -4016,6 +4035,15 @@
       if (curseIs('troll')) {
         BRIDGES.forEach((b) => L.circleMarker(b, { radius: 5, interactive: false, color: '#fda4af', weight: 2, fillColor: '#3b1220', fillOpacity: 1 }).addTo(seekLayer));
       }
+      if (curseIs('uphill')) {
+        const high = uphillRegion(curseOf('uphill').min);
+        if (high) L.geoJSON(high, { interactive: false, style: { color: '#fb7185', weight: 1.5, opacity: 0.8, fillColor: '#fb7185', fillOpacity: 0.24 } }).addTo(seekLayer);
+        const way = uphillWay();
+        if (way) {
+          L.polyline([seek.pin, way.spot], { interactive: false, color: '#fda4af', weight: 2.5, dashArray: '2, 8' }).addTo(seekLayer);
+          L.circleMarker(way.spot, { radius: 6, interactive: false, color: '#ffffff', weight: 2, fillColor: '#fb7185', fillOpacity: 1 }).addTo(seekLayer);
+        }
+      }
       if (curseIs('agent')) drawPlace('Вам сюда', ...curseOf('agent').place);
       if (question.type === 'landmark') drawPlace(LANDMARKS[question.lm].name, ...LANDMARKS[question.lm].pos);
       if (question.type === 'places') PLACE_SETS[question.set].places.forEach((place) => drawPlace(...place));
@@ -4419,7 +4447,8 @@
       else if (curse.id === 'fog') body = note(`Ответы приходят через ${FOG_MIN} минут вместо ${ANSWER_MIN}. Осталось ${curse.left === 1 ? 'один вопрос' : `${curse.left} вопроса`}.`);
       else if (curse.id === 'uphill') {
         const h = Math.round(heightAt(seek.pin));
-        body = note(`Следующий вопрос — с высоты от ${curse.min} м. ${real ? 'Вы' : 'Пин'} сейчас на ${h} м.`) + (h < curse.min ? btn('uphillpin', 'Пин на ближайшее место выше') : note('Здесь достаточно высоко, спрашивайте.'));
+        const way = uphillWay();
+        body = note(`Следующий вопрос — с высоты от ${curse.min} м. ${real ? 'Вы' : 'Пин'} сейчас на ${h} м.`) + (h < curse.min ? note(way ? `Подойдёт любое место в розовой области на карте. Ближайшая остановка там: ${fmtKm(way.dist)} на ${way.to}.` : 'Подойдёт любое место в розовой области на карте.') + btn('uphillpin', 'Пин на ближайшее место выше') : note('Здесь достаточно высоко, спрашивайте.'));
       } else if (curse.id === 'sign' && real) body = `<div class="u-sign"><b>${escapeHtml(curse.letter)}</b><span>читается «${escapeHtml(curse.sound)}»</span></div>${note('Найдите вывеску с этой буквой и сфотографируйте.')}${btn('done', 'Сделано')}`;
       else if (curse.id === 'hangman') {
         const word = HANGMAN_WORDS[curse.word];

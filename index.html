@@ -2231,6 +2231,9 @@
       const { game } = seek;
       if (isReal() && game.status === 'play') game.clock = Math.max(0, Math.floor(((game.pausedAt || Date.now()) - game.startedAt) / 60000));
     }
+    // Термометр сам ставит конец на нужном расстоянии, а игрок мог проехать дальше (метро, погашенный экран):
+    // тогда «До пина далеко» не проверяем, иначе вопрос не уйдёт никогда
+    let autoThermoNow = false;
     // Почему отсюда сейчас нельзя спросить или проверить
     function placeBlock() {
       if (!isReal() || !gameOn()) return '';
@@ -2238,7 +2241,7 @@
       if (game.pausedAt) return 'Игра на паузе.';
       if (gpsNote === GPS_WAIT) return 'Жду сигнал GPS, это до 20 секунд.';
       const here = meNow();
-      if (!here) return '';
+      if (!here || autoThermoNow) return '';
       const dist = map.distance(here.pos, seek.pin);
       return dist > Math.max(PLACE_SLACK, here.acc) ? `До пина ${fmtKm(dist)}. Доберитесь туда или верните пин к себе.` : '';
     }
@@ -2308,7 +2311,10 @@
       const keep = seek.pin;
       // Нужен мост или высота: идём дальше выбранного расстояния, пока не окажемся в нужном месте
       seek.pin = placeCurse() ? me.pos : thermoPoint(me.pos);
-      if (!draftReady()) {
+      autoThermoNow = true;
+      const ready = draftReady();
+      autoThermoNow = false;
+      if (!ready) {
         seek.pin = keep;
         return;
       }

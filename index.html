@@ -2291,7 +2291,8 @@
       if (draft.type !== 'thermo' || !draft.a || game.pending || game.pausedAt || me.acc > Math.max(15, draft.d / 2)) return;
       if (map.distance(draft.a, me.pos) < draft.d) return;
       const keep = seek.pin;
-      seek.pin = thermoPoint(me.pos);
+      // Нужен мост или высота: идём дальше выбранного расстояния, пока не окажемся в нужном месте
+      seek.pin = placeCurse() ? me.pos : thermoPoint(me.pos);
       if (!draftReady()) {
         seek.pin = keep;
         return;
@@ -3283,6 +3284,34 @@
       const spot = higherSpots(seek.pin, c.min)[0];
       if (spot) setPin(spot);
     }
+    // «Тролль» и «В гору» требуют места для вопроса. Термометр задаётся в конце пути, поэтому у моста (на высоте)
+    // должен быть его конец, а начать можно где угодно (решение 22.12.2026)
+    const placeCurse = () => curseIs('troll') || curseIs('uphill');
+    const endPlaceOk = (p) => (!curseIs('troll') || planar(p, nearestBridge(p)) <= BRIDGE_RADIUS)
+      && (!curseIs('uphill') || Math.round(heightAt(p)) >= curseOf('uphill').min);
+    const endPlaceText = () => [curseIs('troll') && 'у моста', curseIs('uphill') && `на высоте от ${curseOf('uphill').min} м`].filter(Boolean).join(' и ');
+    // Ближайший к пину подходящий конец термометра: на экране — ровно на выбранном расстоянии от начала, вживую — не ближе
+    function thermoEnd() {
+      const { a, d } = seek.draft;
+      const near = (list) => list.sort((x, y) => planar(seek.pin, x) - planar(seek.pin, y))[0] || null;
+      if (!thermoClamps()) {
+        const spots = curseIs('troll') ? [...BRIDGES] : higherSpots(seek.pin, curseOf('uphill').min);
+        return near(spots.filter((p) => map.distance(a, p) >= d && endPlaceOk(p)));
+      }
+      const ring = Array.from({ length: 720 }, (_, i) => {
+        const t = (i * Math.PI) / 360;
+        return thermoPoint([a[0] + (1.01 * d * Math.sin(t)) / GEO_KY, a[1] + (1.01 * d * Math.cos(t)) / GEO_KX]);
+      });
+      return near(ring.filter((p) => endPlaceOk(p) && turf.booleanPointInPolygon([p[1], p[0]], turfPolygon)));
+    }
+    // Кнопки «Пин к мосту» и «Пин выше»: true — занялись концом термометра, обычный перенос пина не нужен
+    function pinThermoEnd() {
+      if (seek.draft.type !== 'thermo' || !seek.draft.a || !placeCurse()) return false;
+      const end = thermoEnd();
+      if (end) seek.pin = end;
+      else showToast(`В ${fmtKm(seek.draft.d)} от начала нет места ${endPlaceText()}. Перенесите начало или выберите другое расстояние`);
+      return true;
+    }
     const nearestBridge = (p) => BRIDGES.reduce((best, b) => (planar(p, b) < planar(p, best) ? b : best));
     // Почему вопрос сейчас закрыт картой
     // Проклятия, пока действуют которые, спрашивать нельзя
@@ -3305,11 +3334,11 @@
       if (curseIs('uphill')) {
         const { min } = curseOf('uphill');
         const h = Math.round(heightAt(seek.pin));
-        if (h < min) return `«В гору»: спрашивать можно с высоты от ${min} м, у пина ${h} м.`;
+        if (h < min) return question.type === 'thermo' ? `«В гору»: термометр должен закончиться на высоте от ${min} м, у пина ${h} м. Начало может быть где угодно.` : `«В гору»: спрашивать можно с высоты от ${min} м, у пина ${h} м.`;
       }
       if (curseIs('troll')) {
         const dist = planar(seek.pin, nearestBridge(seek.pin));
-        if (dist > BRIDGE_RADIUS) return `«Тролль под мостом»: поставьте пин у моста. До ближайшего ${fmtKm(dist)}.`;
+        if (dist > BRIDGE_RADIUS) return question.type === 'thermo' ? `«Тролль под мостом»: термометр должен закончиться у моста, от пина до него ${fmtKm(dist)}. Начало может быть где угодно.` : `«Тролль под мостом»: поставьте пин у моста. До ближайшего ${fmtKm(dist)}.`;
       }
       return '';
     }
@@ -3383,7 +3412,7 @@
         }
       } else if (action === 'bridge' && curse.id === 'troll') {
         seek.follow = false;
-        seek.pin = nearestBridge(seek.pin);
+        if (!pinThermoEnd()) seek.pin = nearestBridge(seek.pin);
         map.panTo(seek.pin);
       }
     }
@@ -3972,10 +4001,11 @@
       if (draft.type === 'thermo') {
         const dist = draft.a ? map.distance(draft.a, seek.pin) : 0;
         const live = gameOn() && isReal();
+        const endNote = placeCurse() ? ` Закончить надо ${endPlaceText()}${live ? ', можно и дальше выбранного расстояния' : ''}.` : '';
         const hint = !draft.a
-          ? (live ? `Запомните начало. Когда отъедете на ${fmtKm(draft.d)}, вопрос задастся сам.` : 'Запомните, откуда выезжаете, потом передвиньте пин туда, куда приехали.')
-          : live ? `Начало запомнено. Вопрос задастся сам, когда отъедете на ${fmtKm(draft.d)}, сейчас ${fmtKm(dist)}.`
-            : dist < draft.d - 2 ? `Начало запомнено. Передвиньте пин на ${fmtKm(draft.d)}, сейчас ${fmtKm(dist)}. Дальше пин не уйдёт.` : `От начала до пина ровно ${fmtKm(draft.d)}.`;
+          ? (live ? `Запомните начало. Когда отъедете на ${fmtKm(draft.d)}, вопрос задастся сам.${endNote}` : `Запомните, откуда выезжаете, потом передвиньте пин туда, куда приехали.${endNote}`)
+          : live ? `Начало запомнено. Вопрос задастся сам, когда отъедете на ${fmtKm(draft.d)}, сейчас ${fmtKm(dist)}.${endNote}`
+            : dist < draft.d - 2 ? `Начало запомнено. Передвиньте пин на ${fmtKm(draft.d)}, сейчас ${fmtKm(dist)}. Дальше пин не уйдёт.${endNote}` : `От начала до пина ровно ${fmtKm(draft.d)}.`;
         thermo = `<p class="u-txt">${escapeHtml(hint)}</p><button type="button" data-seek="mark" class="u-btn">${draft.a ? 'Перенести начало к пину' : 'Запомнить начало здесь'}</button>`;
       }
       let action = '';
@@ -4112,6 +4142,7 @@
         if (curse.id === 'agent') body += btn('visit', `Сходить туда • ${fmtMin(tripMinutes(g.at, curse.place) + 5)}`);
       }
       const dice = curse.id === 'tumble' || (curse.id === 'door' && real);
+      if (curse.id === 'troll' || curse.id === 'uphill') body += note(`Термометр начинайте где угодно, а закончить надо ${curse.id === 'troll' ? 'у моста' : 'на этой высоте'}.`);
       return tagCurse(`<div class="u-curse"><div class="u-ch">${uIcon('curse', 18)}<span>${escapeHtml(card.name)}</span>${dice ? diceSwitch() : ''}</div>${body}${skip}</div>`, curse.id);
     }
     const cursesHtml = () => (gameOn() ? activeCurses().map(curseCard).join('') : '');
@@ -4568,10 +4599,13 @@
         if (question) seek.game.revealAnswer = true;
       } else if (action === 'uphillpin') {
         const c = curseOf('uphill');
-        const spot = c && higherSpots(seek.pin, c.min)[0];
-        if (!spot) return;
         seek.follow = false;
-        setPin(spot);
+        if (pinThermoEnd()) setPin(seek.pin);
+        else {
+          const spot = c && higherSpots(seek.pin, c.min)[0];
+          if (!spot) return;
+          setPin(spot);
+        }
         map.panTo(seek.pin);
         return;
       } else if (['visit', 'roll', 'letter', 'bridge'].includes(action)) {

@@ -1665,6 +1665,16 @@
       }
     };
     const PLACE_RADIUS = 1000;
+    // Turf 6 изредка падает на почти совпадающих границах. Тогда считаем по округлённым координатам,
+    // а если не вышло и так — оставляем область как была: остановки считаются отдельно и точно
+    function geoCut(op, a, b) {
+      for (const precision of [null, 6, 5]) {
+        try {
+          return precision ? turf[op](turf.truncate(a, { precision }), turf.truncate(b, { precision })) : turf[op](a, b);
+        } catch (err) { /* пробуем грубее */ }
+      }
+      return a;
+    }
     const nearestOf = (places, point) => {
       const dist = places.map(([, lat, lng]) => planar(point, [lat, lng]));
       return dist.indexOf(Math.min(...dist));
@@ -1762,7 +1772,7 @@
         },
         region: (q) => {
           const here = quarterAt(q.p);
-          return [here, ...QUARTERS[here][1]].map((i) => quarterShapes[i]).reduce((a, b) => turf.union(a, b));
+          return [here, ...QUARTERS[here][1]].map((i) => quarterShapes[i]).reduce((a, b) => geoCut('union', a, b));
         },
         title: (q) => `Квартал ${QUARTERS[quarterAt(q.p)][0]} и соседние`,
         ask: (q) => {
@@ -1808,8 +1818,8 @@
         region: (q, v) => {
           const near = tentacleNear(q);
           const circle = circleRegion(q.p, TENTACLE_SETS[q.set].r);
-          if (v >= near.length) return turf.difference(ringToFeature(BIG_BOX), circle);
-          return turf.intersect(placeCell(near, v), circle);
+          if (v >= near.length) return geoCut('difference', ringToFeature(BIG_BOX), circle);
+          return geoCut('intersect', placeCell(near, v), circle);
         },
         title: (q) => `Щупальца: ${TENTACLE_SETS[q.set].name.toLowerCase()}, ${fmtKm(TENTACLE_SETS[q.set].r)}`,
         ask: (q) => `Щупальца: из всех ${TENTACLE_SETS[q.set].ask} в ${fmtKm(TENTACLE_SETS[q.set].r)} от нас — к какому ближе всего твоя остановка по прямой? Если ты дальше ${fmtKm(TENTACLE_SETS[q.set].r)} от нас, так и скажи.\nВарианты: ${tentacleNear(q).map(([name]) => name).join(', ')}.`,
@@ -1818,7 +1828,7 @@
       bank: {
         label: 'Берег Куры', once: true, options: () => ['Тот же берег', 'Другой'], key: () => '',
         test: (q, s) => (s.right === isRightBank(q.p) ? 0 : 1),
-        region: (q) => (isRightBank(q.p) ? rightBank : turf.difference(ringToFeature(BIG_BOX), rightBank)),
+        region: (q) => (isRightBank(q.p) ? rightBank : geoCut('difference', ringToFeature(BIG_BOX), rightBank)),
         title: (q) => `Берег Куры: ${isRightBank(q.p) ? 'правый' : 'левый'}`,
         ask: (q) => `Совпадение: мы на ${isRightBank(q.p) ? 'правом берегу Куры (Ваке, Сабуртало)' : 'левом берегу Куры (Глдани, Исани)'}. Твоя остановка на том же берегу?`
       }
@@ -1979,8 +1989,8 @@
         let part = null;
         try {
           const region = type.region(question, v);
-          if (isMulti(question) || v === 0) part = region ? turf.intersect(area, region) : null;
-          else part = region ? turf.difference(area, region) : area;
+          if (isMulti(question) || v === 0) part = region ? geoCut('intersect', area, region) : null;
+          else part = region ? geoCut('difference', area, region) : area;
         } catch (err) { part = area; }
         if (part && turf.area(part) >= 1) left.push(v);
       });
@@ -2823,13 +2833,14 @@
       startingReal = true;
       const go = (pos) => {
         let from = pos || [startPoint.lat, startPoint.lng];
-        let secret = reachableSecret(from);
+        const choose = () => (zone ? chooseHideout(from) : reachableSecret(from));
+        let secret = choose();
         if (secret === null) {
           from = [startPoint.lat, startPoint.lng];
-          secret = reachableSecret(from);
+          secret = choose();
         }
         startingReal = false;
-        startReal(secret, false, zone);
+        startReal(zone ? secret.stop : secret, false, zone, zone ? secret.spot : undefined);
         seek.pin = from;
         seek.game.at = from;
         seek.game.from = from;
@@ -2845,13 +2856,13 @@
       showToast('Определяю ваше место…');
       navigator.geolocation.getCurrentPosition((p) => go(p.coords.accuracy <= 300 ? [p.coords.latitude, p.coords.longitude] : null), () => go(null), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
     }
-    function startReal(secret, practice, zone = false) {
+    function startReal(secret, practice, zone = false, spot = undefined) {
       const salt = Math.random().toString(36).slice(2);
       const cards = newCards(true);
       if (practice) cards.hand = ['tumble']; // чтобы проклятие точно встретилось
       seek = {
         ...newSeek(),
-        game: { key: zone ? zoneKey(salt, secret) : btoa(`${salt}:${secret}`), zone, access: zone, at: [startPoint.lat, startPoint.lng], clock: 0, searches: [], status: 'play', cards, curse: null, log: [], reveal: [], real: true, practice, startedAt: Date.now(), pausedAt: null, extra: 0, carry: [] }
+        game: { key: zone ? zoneKey(salt, secret, spot) : btoa(`${salt}:${secret}`), zone, access: zone, at: [startPoint.lat, startPoint.lng], clock: 0, searches: [], status: 'play', cards, curse: null, log: [], reveal: [], real: true, practice, startedAt: Date.now(), pausedAt: null, extra: 0, carry: [] }
       };
     }
     document.getElementById('checkWalk').addEventListener('click', () => {
@@ -3066,8 +3077,30 @@
       // Сначала те, что скоро станут мёртвыми (только пока ищущие далеко), потом остальные вперемешку
       const ready = shuffled([...new Set(cards.hand)].filter((id) => CARDS[id].curse && id !== 'uturn'));
       ready.sort((a, b) => Number(Boolean(FAR_CURSES[b])) - Number(Boolean(FAR_CURSES[a])));
-      ready.forEach((id) => { if (cards.hand.includes(id) && !curseOf(id)) castCurse(id); });
+      ready.forEach((id) => { if (cards.hand.includes(id) && !curseOf(id) && worthCasting(id)) castCurse(id); });
       if (cards.hand.length > cards.limit) dropWorst(cards.hand.length - cards.limit);
+    }
+
+    // Сколько минут проклятие примерно отнимает у ищущих и сколько карт за него сбрасывают
+    const CURSE_GAIN = { troll: 15, door: 15, agent: 12, hangman: 10, tumble: 10, car: 15, bird: 15, cairn: 15, lemon: 20, egg: 20, right: 10, urban: 8, metro: 15, chalice: 10, uphill: 20, fog: 20, nometro: 15, sign: 15, stairs: 15 };
+    const CURSE_PRICE = { door: 2, hangman: 2, egg: 2, urban: 2, right: 1, metro: 1, chalice: 1, uphill: 1, fog: 1, nometro: 1, sign: 1, stairs: 1 };
+    // Дорожные проклятия идут по часам: пока ищущие заняты заданием, их время пропадает
+    const ROAD_CURSES = ['door', 'metro', 'nometro', 'right'];
+    const taskCurse = (id) => BLOCK_CURSES.includes(id) || id === 'troll' || id === 'uphill';
+    // Играть ли проклятие сейчас. Не играется, если сгорят заметно более дорогие бонусы. Дорожное ждёт, пока ищущие
+    // выполнят задание и кончится прошлое дорожное. Но если рука полна или осталось меньше 1 км² (концовка), ждать незачем
+    function worthCasting(id) {
+      const { hand, limit } = cardsOn();
+      const over = Math.max(0, hand.length - limit);
+      const rest = [...hand];
+      rest.splice(rest.indexOf(id), 1);
+      rest.sort((a, b) => appeal(a) - appeal(b));
+      // Лишнее сверх руки всё равно сбрасывать, это бесплатно
+      const lost = rest.slice(Math.max(0, over - 1), CURSE_PRICE[id] || 0).reduce((sum, c) => sum + (CARDS[c].min || 0), 0);
+      if (CURSE_GAIN[id] !== undefined && lost > CURSE_GAIN[id] * 1.7) return false;
+      if (over || (isZone() && zoneArea(remainingStops().stops.length) < 1)) return true;
+      const now = activeCurses().map((c) => c.id);
+      return !ROAD_CURSES.includes(id) || !now.some((c) => taskCurse(c) || ROAD_CURSES.includes(c));
     }
 
     function endCurse(id, text) {
@@ -3449,12 +3482,47 @@
       }
       return zonePoints;
     }
-    // Укрытие: случайное место в 400 м от загаданной остановки
-    function zoneKey(salt, stopIndex) {
+    // Случайное место в 400 м от остановки
+    function zoneSpotNear(stopIndex) {
       const stop = HIDE_STOPS[stopIndex];
-      const spots = zoneOpen().filter((p) => planar([p[1], p[2]], [stop[1], stop[2]]) <= ZONE_RADIUS);
-      const spot = pickOne(spots);
-      return btoa(`${salt}:${stopIndex}:${spot[1]}:${spot[2]}`);
+      const spot = pickOne(zoneOpen().filter((p) => planar([p[1], p[2]], [stop[1], stop[2]]) <= ZONE_RADIUS));
+      return [spot[1], spot[2]];
+    }
+    const zoneKey = (salt, stopIndex, spot = zoneSpotNear(stopIndex)) => btoa(`${salt}:${stopIndex}:${spot[0]}:${spot[1]}`);
+
+    // ----- Прячущийся выбирает место. Берёт три случайных и чаще всего (70%) останавливается на самом трудном для ищущих,
+    // в 20% — на среднем, в 10% — на самом лёгком: любое место возможно, и угадать его по этому правилу нельзя.
+    // Что делает место трудным, измерено на 240 партиях умного бота (22.12.2026): далеко ехать от старта, «Щупальца» слабые
+    // (мест рядом мало, у каждого большая территория), далеко от остановки, рельеф. Средние и разбросы — оттуда же
+    const HIDE_PICKS = [0.7, 0.2, 0.1];
+    let hideSample = null; // ближайшее место каждого набора «Щупалец» для 1500 случайных точек города
+    function hideDifficulty(pos, reach) {
+      const sets = Object.values(TENTACLE_SETS);
+      if (!hideSample) {
+        const pts = zoneSpots();
+        hideSample = Array.from({ length: 1500 }, () => pickOne(pts)).map((p) => sets.map((t) => nearestOf(t.places, [p[1], p[2]])));
+      }
+      const cell = sets.reduce((sum, t, k) => {
+        const mine = nearestOf(t.places, pos);
+        return sum + Math.log2((hideSample.filter((n) => n[k] === mine).length + 1) / hideSample.length);
+      }, 0) / sets.length;
+      const stop = Math.min(...HIDE_STOPS.map((x) => planar(pos, [x[1], x[2]])));
+      const around = Array.from({ length: 8 }, (_, i) => heightAt([pos[0] + (400 * Math.sin(i * Math.PI / 4)) / GEO_KY, pos[1] + (400 * Math.cos(i * Math.PI / 4)) / GEO_KX]));
+      const relief = Math.max(...around) - Math.min(...around);
+      const z = (v, mean, sd) => Math.max(-2, Math.min(2, (v - mean) / sd));
+      return z(reach, 36, 13) + 0.8 * z(cell, -4.7, 1.16) + 0.6 * z(stop, 157, 90) + 0.4 * z(relief, 48, 31);
+    }
+    // Место для пряток в зоне, до которого от старта не дольше REACH.limit минут: { stop, spot } или null
+    function chooseHideout(from) {
+      const mins = reachMinutes(from);
+      const ok = shuffled(mins.map((_, i) => i).filter((i) => mins[i] <= REACH.limit)).slice(0, HIDE_PICKS.length);
+      if (!ok.length) return null;
+      const options = ok.map((stop) => {
+        const spot = zoneSpotNear(stop);
+        return { stop, spot, hard: hideDifficulty(spot, mins[stop]) };
+      }).sort((a, b) => b.hard - a.hard);
+      let roll = Math.random();
+      return options.find((_, i) => { roll -= HIDE_PICKS[i]; return roll < 0; }) || options[0];
     }
     const candidates = () => (isZone() ? (seek.game.access ? zoneOpen() : zoneSpots()) : HIDE_STOPS);
     const zoneArea = (n) => (n * ZONE_STEP * ZONE_STEP) / 1e6;
@@ -3482,8 +3550,8 @@
     function landShapes() {
       if (quarterLand.of !== turfPolygon) {
         const city = turf.multiPolygon(CITY_PARTS.map((part) => part.map((ring) => [...ring, ring[0]].map(([lat, lng]) => [lng, lat]))));
-        const inside = turf.intersect(city, turfPolygon);
-        quarterLand = { of: turfPolygon, shapes: quarterShapes.map((f) => inside && turf.intersect(f, inside)) };
+        const inside = geoCut('intersect', city, turfPolygon);
+        quarterLand = { of: turfPolygon, shapes: quarterShapes.map((f) => inside && geoCut('intersect', f, inside)) };
       }
       return quarterLand.shapes;
     }
@@ -3493,7 +3561,7 @@
       const key = alive.join();
       if (aliveCache.of !== shapes || aliveCache.key !== key) {
         const parts = alive.map((i) => shapes[i]).filter(Boolean);
-        Object.assign(aliveCache, { of: shapes, key, area: parts.length ? parts.reduce((a, b) => turf.union(a, b)) : null });
+        Object.assign(aliveCache, { of: shapes, key, area: parts.length ? parts.reduce((a, b) => geoCut('union', a, b)) : null });
       }
       return aliveCache.area;
     }
@@ -3505,10 +3573,10 @@
         if (!area) return null;
         if (!type.region || q.v === null) continue;
         const region = type.region(q, q.v);
-        if (isMulti(q) || q.v === 0) area = region ? turf.intersect(area, region) : null;
-        else if (region) area = turf.difference(area, region);
+        if (isMulti(q) || q.v === 0) area = region ? geoCut('intersect', area, region) : null;
+        else if (region) area = geoCut('difference', area, region);
       }
-      if (isZone() && seek.game) seek.game.searches.forEach((p) => { if (area) area = turf.difference(area, circleRegion(p, searchRadius())); });
+      if (isZone() && seek.game) seek.game.searches.forEach((p) => { if (area) area = geoCut('difference', area, circleRegion(p, searchRadius())); });
       return area;
     }
 
@@ -3563,7 +3631,7 @@
     function drawSeekerMap(area, stops, alive) {
       seekLayer.clearLayers();
       const world = ringToFeature(BIG_BOX);
-      const mask = area ? turf.difference(world, area) : world;
+      const mask = area ? geoCut('difference', world, area) : world;
       L.geoJSON(mask, { interactive: false, style: { stroke: false, fillColor: '#05070a', fillOpacity: 0.68 } }).addTo(seekLayer);
       if (area) {
         L.geoJSON(area, { interactive: false, style: { color: '#2dd4bf', weight: 2, fillColor: '#2dd4bf', fillOpacity: 0.1 } }).addTo(seekLayer);
@@ -3574,7 +3642,7 @@
           left.get(quarter).push(pos);
         });
         alive.forEach((i) => {
-          const part = landShapes()[i] && turf.intersect(landShapes()[i], area);
+          const part = landShapes()[i] && geoCut('intersect', landShapes()[i], area);
           if (part) L.geoJSON(part, { interactive: false, style: { color: '#2dd4bf', weight: 1, opacity: 0.4, fill: false } }).addTo(seekLayer);
           const pts = left.get(i);
           const mid = [0, 1].map((k) => pts.reduce((sum, p) => sum + p[k], 0) / pts.length);
@@ -3632,7 +3700,7 @@
         const cells = question.type === 'tentacle' ? tentacleNear(question).map((_, v) => type.region(question, v))
           : isMulti(question) ? type.options(question).map((_, v) => type.region(question, v)) : [type.region(question)];
         cells.forEach((cell) => {
-          const preview = cell && turf.intersect(cell, area);
+          const preview = cell && geoCut('intersect', cell, area);
           if (!preview) return;
           L.geoJSON(preview, {
             interactive: false,
@@ -3648,7 +3716,7 @@
           const k = question.d / dist;
           const ahead = [question.a[0] + (question.b[0] - question.a[0]) * k, question.a[1] + (question.b[1] - question.a[1]) * k];
           const cell = type.region({ ...question, b: ahead });
-          const preview = cell && turf.intersect(cell, area);
+          const preview = cell && geoCut('intersect', cell, area);
           if (preview) L.geoJSON(preview, { interactive: false, style: { color: '#fbbf24', weight: 1.5, dashArray: '2, 8', fillColor: '#fbbf24', fillOpacity: 0.08 } }).addTo(seekLayer);
           L.polyline([question.b, ahead], { interactive: false, color: '#fbbf24', weight: 1.5, dashArray: '2, 6' }).addTo(seekLayer);
         }
@@ -4116,7 +4184,7 @@
       const startLabel = armedAction === 'startzonescreen' ? 'Стереть ответы и начать?' : real ? 'Поехали' : 'Начать';
       return `<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 22px; font-weight: 800">Hide + Seek Тбилиси</span>${real ? `<span style="font-size: 13px; color: ${d.warn ? '#fcd34d' : '#fde68a'}">☀ ${escapeHtml(d.text)}</span>` : '<span class="u-sub" style="font-size: 13px">Время на дорогу считает карта</span>'}</div>
         <div class="u-seg" role="group" aria-label="Как играем"><button type="button" data-ui="mode" data-value="real" class="${real ? 'on' : ''}" aria-pressed="${real}">Вживую</button><button type="button" data-ui="mode" data-value="screen" class="${real ? '' : 'on'}" aria-pressed="${!real}">На экране</button></div>
-        <p class="u-txt">Карта прячется в 400 м от одной из остановок. Найден, когда вы в 40 м.${real ? ' Ездите по городу, место берётся с GPS. Остановка — такая, куда отсюда можно доехать за 1 ч 15 мин.' : ' Вы стартуете с одной из станций метро.'}</p>
+        <p class="u-txt">Карта прячется в 400 м от одной из остановок. Место выбирает сама: из трёх случайных чаще берёт то, где труднее найти. Найден, когда вы в 40 м.${real ? ' Ездите по городу, место берётся с GPS. Остановка — такая, куда отсюда можно доехать за 1 ч 15 мин.' : ' Вы стартуете с одной из станций метро.'}</p>
         <button type="button" data-seek="${real ? 'startzone' : 'startzonescreen'}" class="u-big u-accb">${startLabel}</button>
         <div class="u-grid2"><button type="button" data-seek="${real ? 'dailyreal' : 'dailyscreen'}" class="u-btn">Задание дня</button><button type="button" data-ui="more" class="u-btn">Ещё</button></div>
         <div class="u-links">${real ? '<button type="button" data-seek="check" class="u-link">Проверить телефон</button>' : '<span></span>'}<button type="button" data-ui="games" class="u-link">Партии и разбор</button></div>`;
@@ -4518,12 +4586,13 @@
         if (confirmTwice(action, seek.questions.length > 0 && !seek.game)) {
           const salt = Math.random().toString(36).slice(2);
           const zone = action === 'startzonescreen';
-          const stop = Math.floor(Math.random() * HIDE_STOPS.length);
           const start = pickOne(SCREEN_STARTS);
+          const hide = zone ? chooseHideout(start.pos) : null;
+          const stop = hide ? hide.stop : Math.floor(Math.random() * HIDE_STOPS.length);
           seek = {
             ...newSeek(),
             pin: start.pos,
-            game: { key: zone ? zoneKey(salt, stop) : btoa(`${salt}:${stop}`), zone, access: zone, at: start.pos, from: start.pos, start: start.name, clock: 0, searches: [], status: 'play', cards: newCards(), curse: null, log: [], reveal: [] }
+            game: { key: zone ? zoneKey(salt, stop, hide ? hide.spot : undefined) : btoa(`${salt}:${stop}`), zone, access: zone, at: start.pos, from: start.pos, start: start.name, clock: 0, searches: [], status: 'play', cards: newCards(), curse: null, log: [], reveal: [] }
           };
           fitToPolygon();
           showToast(`Старт: метро «${start.name}». ${zone ? 'Он спрятался в 400 м от одной из остановок' : 'Остановка загадана'}. Задавайте вопрос`);
@@ -4659,6 +4728,7 @@
       if (curseIs('troll')) setPin(nearestBridge(seek.pin));
       uphillPin();
       const options = Object.keys(QUESTION_TYPES).filter((type) => type !== 'thermo').flatMap((type) => variantsOf(type, seek.pin))
+        .filter((q) => !QUESTION_TYPES[q.type].block || !QUESTION_TYPES[q.type].block(q))
         .map((q) => ({ q, kept: simSplit(q, infos).kept })).filter((o) => o.kept < 0.97).sort((x, y) => x.kept - y.kept);
       for (const { q } of options) if (simAsk(q)) return true;
       return false;
@@ -4785,7 +4855,8 @@
     // setup — та же партия, что сыграл человек: { key (остановка и укрытие), start, real }
     function simPlayOne(kind, g, profile, setup = null) {
       const start = setup ? setup.start : SCREEN_STARTS[g % SCREEN_STARTS.length];
-      const key = setup ? setup.key : zoneKey('sim' + g, Math.floor(Math.random() * HIDE_STOPS.length));
+      const hide = setup ? null : chooseHideout(start.pos);
+      const key = setup ? setup.key : zoneKey('sim' + g, hide.stop, hide.spot);
       seek = { ...newSeek(), pin: start.pos, game: { key, zone: true, access: true, at: start.pos, start: start.name, clock: 0, searches: [], status: 'play', cards: newCards(Boolean(setup && setup.real)), curses: [], log: [], reveal: [], extra: 0, carry: [] } };
       const game = seek.game;
       let small = null;

@@ -380,7 +380,7 @@
   </style>
 </head>
 <body class="bg-[#0d1117] text-[#e6edf3] h-screen w-screen overflow-hidden flex">
-  <svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs><filter id="noHideBlur" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="4"/></filter></defs></svg>
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs><radialGradient id="noHideFade"><stop offset="0.6" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="noHideSpot-hover" maskUnits="userSpaceOnUse"><circle fill="url(#noHideFade)"/></mask><mask id="noHideSpot-pin" maskUnits="userSpaceOnUse"><circle fill="url(#noHideFade)"/></mask><mask id="noHideSpot-me" maskUnits="userSpaceOnUse"><circle fill="url(#noHideFade)"/></mask><filter id="noHideBlur" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="4"/></filter></defs></svg>
 
   <!-- Компьютер: слева вопросы, справа ответы и проклятия. Телефон: только карта, остальное всплывает -->
   <aside id="uLeft" class="u-side u-left" aria-label="Вопросы"></aside>
@@ -3522,12 +3522,35 @@
         return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !o : o;
       }, odd), false));
     }
+    // Железная дорога с промзонами вокруг — один участок через весь город. Поэтому участок показываем не целиком, а «фонариком»:
+    // в 700 м от курсора, пина или игрока, дальше он плавно гаснет. Маленькие видны полностью
+    const NO_HIDE_SPOT = 700;
+    const noHideSpots = {};
+    function moveNoHideSpot(name, latlng) {
+      if (latlng) noHideSpots[name] = latlng;
+      const at = noHideSpots[name];
+      if (!at) return;
+      const c = map.latLngToLayerPoint(at);
+      const r = Math.max(40, c.distanceTo(map.latLngToLayerPoint([at.lat + NO_HIDE_SPOT / GEO_KY, at.lng])));
+      const mask = document.getElementById(`noHideSpot-${name}`);
+      Object.entries({ x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r }).forEach(([k, v]) => mask.setAttribute(k, v));
+      Object.entries({ cx: c.x, cy: c.y, r }).forEach(([k, v]) => mask.firstChild.setAttribute(k, v));
+    }
+    map.on('moveend zoomend', () => Object.keys(noHideSpots).forEach((name) => moveNoHideSpot(name)));
+    // Часть участка k в свете «фонарика» name
+    function noHideLit(k, name, style, parent) {
+      const layer = L.polygon(noHideShape(noHideRings[k]), { interactive: false, ...style }).addTo(parent);
+      if (layer.getElement()) layer.getElement().setAttribute('mask', `url(#noHideSpot-${name})`);
+      return layer;
+    }
+    const NO_HIDE_LINE = { color: '#d1d5db', weight: 1.5, opacity: 0.9 };
     function showNoHideEdge(latlng) {
       const k = latlng && noHideLayer && map.hasLayer(noHideLayer) ? noHideAt(latlng) : -1;
+      if (k >= 0) moveNoHideSpot('hover', latlng);
       if (k === noHideShown) return;
       noHideShown = k;
       if (noHideEdge) noHideEdge.remove();
-      noHideEdge = k < 0 ? null : L.polygon(noHideShape(noHideRings[k]), { interactive: false, color: '#d1d5db', weight: 1.5, opacity: 0.9, fillColor: '#9ca3af', fillOpacity: 0.12 }).addTo(map);
+      noHideEdge = k < 0 ? null : noHideLit(k, 'hover', { ...NO_HIDE_LINE, fillColor: '#9ca3af', fillOpacity: 0.12 }, map);
     }
     map.on('mousemove click', (e) => showNoHideEdge(e.latlng));
     map.getContainer().addEventListener('mouseleave', () => showNoHideEdge(null));
@@ -3577,16 +3600,20 @@
         showToast('Рядом закрытое место, на карте оно обведено. Его там нет, не заходите');
       }
       noHideNear = near;
-      const atPin = works && !hazeOn() ? noHideAt({ lat: seek.pin[0], lng: seek.pin[1] }) : -1;
-      const list = [...new Set([...near, ...(atPin < 0 ? [] : [atPin])])];
-      const key = `${list}|${hazeOn()}|${activeLayerKey}`;
+      const pin = L.latLng(seek.pin);
+      const atPin = works && !hazeOn() ? noHideAt(pin) : -1;
+      if (here) moveNoHideSpot('me', L.latLng(here.pos));
+      if (atPin >= 0) moveNoHideSpot('pin', pin);
+      const list = near.map((k) => [k, 'me']);
+      // Пин рядом с игроком на том же участке: второй «фонарик» поверх первого не нужен
+      if (atPin >= 0 && !(near.includes(atPin) && planar(here.pos, seek.pin) < NO_HIDE_SPOT / 2)) list.push([atPin, 'pin']);
+      const key = `${list.join(';')}|${hazeOn()}|${activeLayerKey}`;
       if (key === noHideForcedKey) return;
       noHideForcedKey = key;
       noHideForced.clearLayers();
-      list.forEach((k) => {
-        const shape = noHideShape(noHideRings[k]);
-        if (!hazeOn()) L.polygon(shape, { interactive: false, stroke: false, ...noHideTint() }).addTo(noHideForced);
-        L.polygon(shape, { interactive: false, fill: false, color: '#d1d5db', weight: 1.5, opacity: 0.9 }).addTo(noHideForced);
+      list.forEach(([k, name]) => {
+        if (!hazeOn()) noHideLit(k, name, { stroke: false, ...noHideTint() }, noHideForced);
+        noHideLit(k, name, { ...NO_HIDE_LINE, fill: false }, noHideForced);
       });
     }
     function showHazeBtn() {

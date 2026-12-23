@@ -11,16 +11,19 @@ async function onPush() {
   const saved = await cache.match(SHELF);
   const plan = saved ? await saved.json() : [];
   const now = Date.now() + 5000;
-  const due = plan.filter((x) => x.at <= now);
-  await cache.put(SHELF, new Response(JSON.stringify(plan.filter((x) => x.at > now))));
+  let due = plan.filter((x) => x.at <= now);
+  // Часы телефона отстают от сервера: сигнал про ближайшее
+  if (!due.length && plan.length && plan[0].at - now < 300000) due = [plan[0]];
+  await cache.put(SHELF, new Response(JSON.stringify(plan.filter((x) => !due.includes(x)))));
   const pages = await self.clients.matchAll({ type: 'window' });
   const open = pages.some((p) => p.visibilityState === 'visible');
   // Игра и так на экране. Safari требует показывать уведомление всегда, поэтому там молчим только звуком
-  if (open && !/iPhone|iPad|Macintosh/.test(self.navigator.userAgent)) return;
+  const forced = due.some((x) => x.show);
+  if (open && !forced && !/iPhone|iPad|Macintosh/.test(self.navigator.userAgent)) return;
   const show = due.length ? due : [{ title: 'Hide + Seek Тбилиси', body: 'Есть новости в партии', tag: 'news' }];
   await Promise.all(show.map((x) => self.registration.showNotification(x.title, {
     body: x.body, tag: x.tag, renotify: true, icon: 'apple-touch-icon.png', lang: 'ru',
-    ...(open ? { silent: true } : { vibrate: [200, 100, 200] })
+    ...(open && !forced ? { silent: true } : { vibrate: [200, 100, 200] })
   })));
 }
 self.addEventListener('push', (event) => event.waitUntil(onPush()));

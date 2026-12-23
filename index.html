@@ -2446,27 +2446,35 @@
     // ----- Уведомления вживую: при погашенном экране страница спит, будит её сервер (папка bell).
     // Ему уходят только адрес подписки и моменты времени, тексты остаются в телефоне (sw.js)
     const BELL_URL = 'https://tbilisi-hide-seek.ogolev666.workers.dev'; // пусто — уведомлений в игре нет
-    const bell = { on: storageGet('hs_bell') === '1', sub: null, sent: null, busy: false, test: null, note: '' };
+    const bell = { on: storageGet('hs_bell') === '1', sub: null, sent: null, busy: false, tests: [], turning: false, want: false, note: '' };
     const bellCan = () => Boolean(BELL_URL) && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
     // На iPhone уведомления есть, только если игра добавлена на экран «Домой»
     const bellNeedsHome = () => Boolean(BELL_URL) && !bellCan() && /iPhone|iPad/.test(navigator.userAgent);
+    // Все тексты уведомлений: [заголовок, текст]. id — проклятие
+    const BELL_TEXT = {
+      answer: () => ['Пришёл ответ', 'Откройте игру и посмотрите, что изменилось на карте'],
+      hold: () => ['Снова можно спрашивать', 'Ожидание после «Виселицы» закончилось'],
+      until: (id) => ['Проклятие закончилось', `«${CARDS[id].name}»`],
+      next: (id) => ['Можно бросать кубики', `«${CARDS[id].name}»`],
+      agent: () => ['5 минут на месте прошли', `«${CARDS.agent.name}»: проклятие можно снять`]
+    };
+    // Для пробы: по одному каждого вида
+    const BELL_ALL = [['answer'], ['hold'], ['until', 'metro'], ['until', 'nometro'], ['until', 'door'], ['next', 'door'], ['next', 'tumble'], ['agent']];
     function bellPlan() {
       const list = [];
       const { game } = seek;
       if (game && game.real && game.status === 'play' && !game.pausedAt) {
-        const add = (ms, title, body, tag) => list.push({ at: Math.ceil(game.startedAt + ms), title, body, tag });
+        const add = (ms, kind, id) => list.push({ at: Math.ceil(game.startedAt + ms), title: BELL_TEXT[kind](id)[0], body: BELL_TEXT[kind](id)[1], tag: id ? `${kind}-${id}` : kind });
         const min = (n) => n * 60000;
-        if (game.pending) add(game.pending.due, 'Пришёл ответ', 'Откройте игру и посмотрите, что изменилось на карте', 'answer');
-        if (game.hold) add(min(game.hold), 'Снова можно спрашивать', 'Ожидание после «Виселицы» закончилось', 'hold');
+        if (game.pending) add(game.pending.due, 'answer');
+        if (game.hold) add(min(game.hold), 'hold');
         activeCurses().forEach((c) => {
-          const name = `«${CARDS[c.id].name}»`;
-          if (c.until) add(min(c.until), 'Проклятие закончилось', name, `until-${c.id}`);
-          if (c.next && !(c.until && c.next >= c.until)) add(min(c.next), 'Можно бросать кубики', name, `next-${c.id}`);
-          if (c.id === 'agent' && c.since !== undefined) add(min(c.since + 5), '5 минут на месте прошли', `${name}: проклятие можно снять`, 'agent');
+          if (c.until) add(min(c.until), 'until', c.id);
+          if (c.next && !(c.until && c.next >= c.until)) add(min(c.next), 'next', c.id);
+          if (c.id === 'agent' && c.since !== undefined) add(min(c.since + 5), 'agent');
         });
       }
-      if (bell.test) list.push({ at: bell.test, title: 'Проверка уведомлений', body: 'Работает. Так придёт и ответ бота', tag: 'test' });
-      return list.filter((x) => x.at > Date.now()).sort((a, b) => a.at - b.at).slice(0, 12);
+      return [...list, ...bell.tests].filter((x) => x.at > Date.now()).sort((a, b) => a.at - b.at).slice(0, 12);
     }
     // Зовётся при каждом сохранении; на сервер уходит, только если моменты поменялись. Не дошло — повторит следующее сохранение
     async function bellSync() {
@@ -2496,8 +2504,11 @@
       return ok;
     }
     async function bellTurn(on) {
+      if (bell.turning) return;
       bell.note = '';
+      bell.want = false;
       if (!on) {
+        bell.tests = [];
         bell.on = false;
         storageSet('hs_bell', '');
         bell.sent = null;
@@ -2513,11 +2524,18 @@
         renderUI();
         return;
       }
-      bell.note = 'Включаю…';
+      bell.turning = true;
+      bell.note = Notification.permission === 'granted' ? 'Включаю…' : 'Разрешите уведомления: браузер спросит вверху или внизу экрана.';
       renderUI();
       try {
-        const allowed = await Notification.requestPermission();
-        if (allowed !== 'granted') throw new Error(allowed === 'denied' ? 'Уведомления для сайта запрещены. Разрешите их в настройках браузера и нажмите ещё раз.' : 'Без разрешения уведомления не придут.');
+        // Chrome может спрятать вопрос в значок у адреса, и разрешение придёт мимо requestPermission
+        const allowed = await Promise.race([Notification.requestPermission(), new Promise((done) => {
+          const timer = setInterval(() => { if (Notification.permission === 'granted' || !bell.turning) { clearInterval(timer); done('granted'); } }, 500);
+        })]);
+        if (allowed !== 'granted' && Notification.permission !== 'granted') {
+          bell.want = true;
+          throw new Error(Notification.permission === 'denied' ? 'Браузер заблокировал уведомления. Нажмите на значок слева от адреса сайта, откройте разрешения и включите уведомления. Дальше игра включит их сама.' : 'Разрешение не дано, уведомления не придут. Нажмите ещё раз и согласитесь.');
+        }
         const reg = await navigator.serviceWorker.register('sw.js');
         await navigator.serviceWorker.ready;
         const answer = await fetch(`${BELL_URL}/key`).catch(() => null);
@@ -2529,39 +2547,52 @@
         bell.sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
         bell.on = true;
         bell.sent = null;
-        bell.note = '';
         storageSet('hs_bell', '1');
-        bellSync();
+        while (bell.busy) await new Promise((done) => { setTimeout(done, 200); });
+        const ok = await bellSync();
+        bell.note = ok === false ? 'Уведомления включены, но сервер сейчас не отвечает. Игра попробует ещё раз сама.' : '';
+        showToast('Уведомления включены');
       } catch (err) {
         bell.note = /[а-я]/i.test(err.message) ? err.message : 'Браузер не дал включить уведомления. Попробуйте в Chrome.';
       }
+      bell.turning = false;
       renderUI();
     }
-    async function bellTest() {
-      bell.test = Date.now() + 15000;
-      bell.note = 'Погасите экран. Уведомление придёт через 15 секунд.';
+    // Разрешили в настройках после отказа: включаем без второго нажатия
+    setInterval(() => { if (bell.want && !bell.turning && Notification.permission === 'granted') bellTurn(true); }, 1000);
+    // Проба идёт тем же путём, что и настоящие уведомления; show — показать, даже если игра на экране
+    const BELL_GAP = 8000;
+    async function bellTest(all) {
+      const first = Date.now() + (all ? 10000 : 15000);
+      bell.tests = all
+        ? BELL_ALL.map(([kind, id], i) => ({ at: first + i * BELL_GAP, title: BELL_TEXT[kind](id)[0], body: BELL_TEXT[kind](id)[1], tag: `try-${kind}-${id || ''}`, show: true }))
+        : [{ at: first, title: 'Проверка уведомлений', body: 'Работает. Так придёт и ответ бота', tag: 'try', show: true }];
+      const text = all ? `Придут ${bell.tests.length} уведомлений, по одному каждые ${BELL_GAP / 1000} секунд. Можно погасить экран.` : 'Погасите экран. Уведомление придёт через 15 секунд.';
+      bell.note = text;
       renderUI();
       while (bell.busy) await new Promise((done) => { setTimeout(done, 200); });
       if (!await bellSync()) {
-        bell.test = null;
+        bell.tests = [];
         bell.note = bell.on ? 'Сервер уведомлений не отвечает. Проверьте интернет.' : bell.note;
         renderUI();
+        return;
       }
+      setTimeout(() => {
+        if (bell.note !== text) return;
+        bell.note = all ? 'Все отправлены. Если пришли не все, подождите минуту.' : 'Отправлено. Если не пришло, подождите минуту и проверьте, что уведомления Chrome разрешены в телефоне.';
+        renderUI();
+      }, bell.tests[bell.tests.length - 1].at - Date.now() + 3000);
     }
     // Вернулись в игру: висящие уведомления больше не нужны
     document.addEventListener('visibilitychange', async () => {
       if (document.hidden || !bell.on || !bellCan()) return;
       const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) (await reg.getNotifications()).forEach((n) => n.close());
-      if (bell.test && bell.test < Date.now()) {
-        bell.test = null;
-        bell.note = '';
-        renderUI();
-      }
+      if (reg) (await reg.getNotifications()).filter((n) => !n.tag.startsWith('try')).forEach((n) => n.close());
     });
     const bellNote = () => (bell.note ? `<p class="u-note" role="status" style="margin: 0">${escapeHtml(bell.note)}</p>` : '');
     // Кнопка там, где идёт игра вживую: видна, пока уведомления не включены
-    const bellOffer = () => (bellCan() && !bell.on ? `<button type="button" data-ui="bell" data-value="1" class="u-btn">Включить уведомления об ответах</button>${bellNote()}` : '');
+    const bellOffer = () => (bellCan() && !bell.on ? `<button type="button" data-ui="bell" data-value="1" class="u-btn" ${bell.turning ? 'disabled' : ''}>${bell.turning ? 'Включаю…' : 'Включить уведомления об ответах'}</button>${bellNote()}` : '');
+    const bellOn = '<p class="u-note" style="margin: 0; color: #6ee7b7">✓ Уведомления включены</p>';
 
     function syncClock() {
       const { game } = seek;
@@ -5171,7 +5202,7 @@
       return `<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 22px; font-weight: 800">Hide + Seek Тбилиси</span>${real ? `<span style="font-size: 13px; color: ${d.warn ? '#fcd34d' : '#fde68a'}">☀ ${escapeHtml(d.text)}</span>` : `<span class="u-sub" style="font-size: 13px">${wantsTut() ? 'Первая партия — с подсказками' : 'Время на дорогу считает игра'}</span>`}</div>
         <div class="u-seg" role="group" aria-label="Как играем"><button type="button" data-ui="mode" data-value="real" class="${real ? 'on' : ''}" aria-pressed="${real}">Вживую</button><button type="button" data-ui="mode" data-value="screen" class="${real ? '' : 'on'}" aria-pressed="${!real}">На экране</button></div>
         <p class="u-rp">${real ? 'Бот спрятался в Тбилиси, а ищете вы его в городе: ездите, задавайте вопросы и подойдите к нему на 40 м. Место берётся с GPS.' : 'Бот спрятался в Тбилиси. Задавайте вопросы и найдите его как можно быстрее.'}</p>
-        ${real ? bellOffer() : ''}
+        ${real ? (bell.on && bellCan() ? bellOn : bellOffer()) : ''}
         ${real ? '<p class="u-note">В промзоны и на железную дорогу заходить не надо. Если бот окажется у края, телефон подскажет, а он сам выйдет к вам.</p>' : ''}
         <button type="button" data-seek="${real ? 'startzone' : 'startzonescreen'}" class="u-big u-accb">${startLabel}</button>
         <div class="u-grid3"><button type="button" data-seek="${real ? 'dailyreal' : 'dailyscreen'}" class="u-btn">Задание дня</button><button type="button" data-ui="rules" class="u-btn">Правила</button><button type="button" data-ui="more" class="u-btn">Ещё</button></div>
@@ -5319,7 +5350,7 @@
         played ? row('Мои партии', 'Разбор и сравнение с ботами. Записи можно скопировать и прислать другу', stack(`<button type="button" data-ui="games" class="u-btn">Открыть партии</button>${plain(historyButtons())}`)) : '',
         row('Игра вживую: проверка', 'GPS, экран, заряд и короткая пробная партия рядом с вами', '<button type="button" data-seek="check" class="u-btn">Проверить телефон</button>'),
         bellCan() ? row('Уведомления', 'Для игры вживую: ответ придёт, даже если экран погашен', stack(bell.on
-          ? `<div class="u-grid2"><button type="button" data-ui="belltest" class="u-btn">Проверить</button><button type="button" data-ui="bell" data-value="" class="u-btn">Выключить</button></div>${bellNote()}`
+          ? `${bellOn}<button type="button" data-ui="belltest" data-value="all" class="u-btn">Прислать все виды</button><div class="u-grid2"><button type="button" data-ui="belltest" class="u-btn">Проверить</button><button type="button" data-ui="bell" data-value="" class="u-btn">Выключить</button></div>${bellNote()}`
           : bellOffer())) : bellNeedsHome() ? row('Уведомления', 'На iPhone работают, если добавить игру на экран «Домой»: «Поделиться» → «На экран „Домой“». Открывать её потом надо оттуда', '') : '',
         gamesToken() ? '' : `<button type="button" data-ui="extra" class="u-link" style="align-self: center; min-height: 44px" aria-expanded="${open}">${open ? 'Скрыть дополнительное' : 'Дополнительно'}</button>`,
         ...(open ? [
@@ -5698,7 +5729,7 @@
         return;
       }
       if (action === 'belltest') {
-        bellTest();
+        bellTest(value === 'all');
         return;
       }
       if (action === 'fx') {

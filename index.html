@@ -4195,16 +4195,17 @@
     // Движения живут отдельно от разметки, поэтому перерисовка экрана их не сбивает
     const calmMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
     // На экране телефон в руке, вживую — в кармане: там вибрация длиннее. На iPhone сайты вибрировать не могут
-    const BUZZ = { answer: [[35], [200, 100, 200]], card: [[25], [120]], curse: [[60, 60, 60, 60, 130], [200, 80, 200, 80, 400]], miss: [[90], [150]], found: [[50, 60, 50, 60, 260], [200, 100, 200, 100, 600]],
-      haze: Array(2).fill([80, 120, 80]), thermo: Array(2).fill([200]), uturn: Array(2).fill([300, 150, 300]) };
+    const BUZZ = { answer: [[70], [200, 100, 200]], card: [[50], [120]], curse: [[80, 60, 80, 60, 200], [200, 80, 200, 80, 400]], miss: [[130], [150]], found: [[80, 60, 80, 60, 350], [200, 100, 200, 100, 600]],
+      haze: Array(2).fill([80, 120, 80]), thermo: Array(2).fill([200]), max: Array(2).fill([1000]), uturn: Array(2).fill([300, 150, 300]) };
     // Кубики: дрожь в руке, удары о стол в такт отскокам на экране (dieHtml), последний самый сильный
-    const DICE_BUZZ = [20, 120, 12, 128, 12, 128, 45, 459, 35, 441];
-    BUZZ.die = Array(2).fill([...DICE_BUZZ, 110]);
-    BUZZ.dice = Array(2).fill([...DICE_BUZZ, 60, 100, 110]);
+    // Короче 40 мс слабые моторчики не передают
+    const DICE_BUZZ = [45, 95, 40, 100, 40, 100, 80, 424, 65, 411];
+    BUZZ.die = Array(2).fill([...DICE_BUZZ, 160]);
+    BUZZ.dice = Array(2).fill([...DICE_BUZZ, 80, 80, 160]);
     function buzz(kind) {
       if (SIM || !navigator.vibrate) return;
       const live = ui.view === 'fx' ? lab.live : Boolean(seek.game && seek.game.real);
-      navigator.vibrate(BUZZ[kind][live ? 1 : 0]);
+      lab.sent = navigator.vibrate(BUZZ[kind][live ? 1 : 0]);
     }
     function move(el, frames, duration, easing = 'cubic-bezier(.2,.8,.3,1)') {
       if (!SIM && el && el.animate && !calmMQ.matches) el.animate(frames, { duration, easing });
@@ -4266,14 +4267,26 @@
     }
 
     // ----- «Ещё → Проверка отклика»: те же движения и вибрация на живой карте. Партию не трогает
-    const lab = { live: false, reveal: null, shade: null, view: null };
+    const lab = { live: false, reveal: null, shade: null, view: null, sent: null };
+    // Что за браузер: от него зависит, дойдёт ли вибрация
+    function browserName() {
+      const ua = navigator.userAgent;
+      return /; wv\)|Telegram|Instagram|FBAN|FBAV/.test(ua) ? 'inapp' : /Firefox/.test(ua) ? 'Firefox' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /YaBrowser/.test(ua) ? 'Яндекс Браузер' : /OPR\//.test(ua) ? 'Opera' : /EdgA?\//.test(ua) ? 'Edge' : /Chrome/.test(ua) ? 'Chrome' : 'другой';
+    }
     const LAB = [['answer', 'Ответ'], ['card', 'Карта бота'], ['curse', 'Проклятие'], ['miss', 'Никого'], ['found', 'Находка'], ['die', '1 кубик'], ['dice', '2 кубика'], ['thermo', 'Термометр'], ['haze', 'Дымка'], ['uturn', 'Разворот']];
     function labHtml() {
       const btn = ([id, name]) => `<button type="button" data-ui="labplay" data-value="${id}" class="u-btn" style="padding: 0 4px">${name}</button>`;
-      const notes = ['«Термометр», «Дымка» и «Разворот» бывают только вживую, у них одна вибрация.', !navigator.vibrate ? 'Этот браузер вибрировать не умеет. Так на всех iPhone.' : 'Не чувствуете вибрацию? Проверьте, не выключена ли она в настройках телефона.',
+      const name = browserName();
+      const vib = !navigator.vibrate ? (/iPhone|iPad/.test(navigator.userAgent) ? 'На iPhone и iPad сайты вибрировать не могут.' : 'Этот браузер вибрировать не умеет. Откройте ссылку в Chrome.')
+        : name === 'inapp' ? 'Страница открыта внутри приложения, там вибрация может не работать. Откройте ссылку в Chrome.'
+          : name === 'Firefox' ? 'Firefox на Android вибрацию отключил. Откройте ссылку в Chrome.'
+            : lab.sent === false ? 'Браузер отклонил вибрацию.'
+              : lab.sent ? 'Браузер команду принял. Если тихо, скорее всего, её глушит телефон: проверьте режим без звука, «Не беспокоить», экономию заряда и виброотклик в настройках.' : 'Начните с сильной пробы: её трудно не почувствовать.';
+      const notes = [`<b>Браузер: ${name === 'inapp' ? 'встроенный в приложение' : name}.</b> ${vib}`, '«Термометр», «Дымка» и «Разворот» бывают только вживую, у них одна вибрация.',
         calmMQ.matches ? 'В системе включено «Уменьшить движение», поэтому анимаций не будет.' : ''].filter(Boolean);
       return `<div class="u-row"><span class="u-h">Проверка отклика</span><button type="button" data-ui="more" class="u-sq" style="margin-left: auto" aria-label="Закрыть">${uIcon('close')}</button></div>
         <div class="u-seg" role="group" aria-label="Сила вибрации"><button type="button" data-ui="lablive" data-value="" class="${lab.live ? '' : 'on'}" aria-pressed="${!lab.live}">На экране</button><button type="button" data-ui="lablive" data-value="1" class="${lab.live ? 'on' : ''}" aria-pressed="${lab.live}">Вживую</button></div>
+        <button type="button" data-ui="labplay" data-value="max" class="u-btn">Сильная проба: 1 секунда</button>
         <div class="u-grid3" style="gap: 6px">${LAB.map(btn).join('')}</div>
         <p class="u-note" style="margin: 0">${notes.join(' ')}</p>`;
     }

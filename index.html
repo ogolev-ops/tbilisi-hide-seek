@@ -400,6 +400,16 @@
     #uAnswer { position: absolute; z-index: 1005; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; }
     #uAnswer .u-card { padding: 14px 16px; gap: 10px; cursor: pointer; }
     .u-timer { height: 3px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; margin-top: -4px; }
+    .leaflet-container .leaflet-fx-pane svg { max-width: none !important; max-height: none !important; }
+    /* Отклик: волна на месте проверки и находки, нажатие кнопок */
+    .fx-ring { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+    .fx-ring i { position: absolute; left: -70px; top: -70px; width: 140px; height: 140px; border-radius: 50%; border: 3px solid var(--c); opacity: 0; animation: fxRing 1s ease-out both; }
+    .fx-ring i:nth-child(2) { animation-delay: 0.22s; }
+    .fx-ring i:nth-child(3) { animation-delay: 0.44s; }
+    @keyframes fxRing { 0% { transform: scale(0.1); opacity: 0.95; } 100% { transform: scale(1); opacity: 0; } }
+    .u-big, .u-minibtn, .u-askfab, .u-searchfab, .u-foundfab, .u-tile { transition: scale 0.12s; }
+    .u-big:active, .u-minibtn:active, .u-askfab:active, .u-searchfab:active, .u-foundfab:active, .u-tile:active { scale: 0.96; }
+    @media (prefers-reduced-motion: reduce) { .fx-ring { display: none; } }
     .u-timer i { display: block; height: 100%; width: 100%; transform-origin: left; animation: uTimer 7s linear forwards; }
     @keyframes uTimer { to { transform: scaleX(0); } }
     .u-ans { font-size: 26px; font-weight: 800; line-height: 1.15; }
@@ -2503,7 +2513,6 @@
       syncClock();
       game.spotted = true;
       game.spotAt = { gps: Math.round(dist), acc: Math.round(me.acc), riding: Boolean(speed && speed > 4) };
-      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
       finishGame('found');
       showToast(exit ? 'Заметили его! Он вышел к вам из дымки' : 'Заметили его! Он рядом с вами');
       return true;
@@ -2668,6 +2677,7 @@
         curse.last = `${dice.join(' + ')} = ${sum}`;
         if (sum < 7) curse.next = game.clock + 10;
         ui.dice = { id: 'door', values: dice, at: Date.now() };
+        buzz('dice');
       } else if (action === 'doorok') {
         curse.last = 'свои кубики: 7 или больше';
         showToast('Можно садиться');
@@ -3459,7 +3469,6 @@
       game.revealAnswer = true;
       saveSeek();
       renderSeeker();
-      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
       return true;
     }
     function answerQuestion(asked) {
@@ -3648,6 +3657,7 @@
         if (game.real) curse.next = game.clock + TUMBLE_MIN;
         else game.clock += TUMBLE_MIN;
         ui.dice = { id: 'tumble', values: [die], at: Date.now() };
+        buzz('die');
         if (die >= 5) {
           endCurse('tumble', `Выпало ${die}, проклятие снято. Бросков: ${curse.rolls.length}.`);
           if (ui.sheet === 'curse') ui.sheet = null;
@@ -3687,7 +3697,15 @@
           <p class="text-sm leading-snug text-[#e6edf3]">${escapeHtml(text)}</p>
           ${CARDS[id].cost ? `<p class="text-xs text-[#c9d1d9]">Условие: ${escapeHtml(CARDS[id].cost)}</p>` : ''}</div>`).join('')}
         <button type="button" id="revealOk" class="w-full py-3 rounded-lg text-sm font-bold bg-amber-400 hover:bg-amber-300 text-[#0d1117]">Понятно</button></div>`;
-      if (wasHidden) document.getElementById('revealOk').focus();
+      if (!wasHidden) return;
+      document.getElementById('revealOk').focus();
+      // Проклятие падает с наклоном и вздрагивает, обычная карта просто выезжает
+      const curse = list.some(({ id }) => CARDS[id].curse);
+      move(box, [{ opacity: 0 }, { opacity: 1 }], 160, 'linear');
+      move(box.firstElementChild, curse
+        ? [{ transform: 'translateY(-40px) rotate(-5deg) scale(1.06)' }, { transform: 'rotate(2deg)', offset: 0.5 }, { transform: 'rotate(-1deg)', offset: 0.75 }, { transform: 'none' }]
+        : [{ transform: 'translateY(28px)' }, { transform: 'none' }], curse ? 420 : 240);
+      buzz(curse ? 'curse' : 'card');
     }
 
     function closeReveal() {
@@ -4164,6 +4182,77 @@
       return area;
     }
 
+    // ----- Отклик: короткие движения и вибрация. Ничего не ждут: нажимать дальше можно сразу.
+    // Движения живут отдельно от разметки, поэтому перерисовка экрана их не сбивает
+    const calmMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+    // На экране телефон в руке, вживую — в кармане: там вибрация длиннее. На iPhone сайты вибрировать не могут
+    const BUZZ = { answer: [[35], [200, 100, 200]], card: [[25], [120]], curse: [[60, 60, 60, 60, 130], [200, 80, 200, 80, 400]], miss: [[90], [150]], found: [[50, 60, 50, 60, 260], [200, 100, 200, 100, 600]] };
+    // Кубики: дрожь в руке, удары о стол в такт отскокам на экране (dieHtml), последний самый сильный
+    const DICE_BUZZ = [20, 120, 12, 128, 12, 128, 45, 459, 35, 441];
+    BUZZ.die = Array(2).fill([...DICE_BUZZ, 110]);
+    BUZZ.dice = Array(2).fill([...DICE_BUZZ, 60, 100, 110]);
+    function buzz(kind) {
+      if (SIM || !navigator.vibrate) return;
+      navigator.vibrate(BUZZ[kind][seek.game && seek.game.real ? 1 : 0]);
+    }
+    function move(el, frames, duration, easing = 'cubic-bezier(.2,.8,.3,1)') {
+      if (!SIM && el && el.animate && !calmMQ.matches) el.animate(frames, { duration, easing });
+    }
+    map.createPane('fx').style.zIndex = 435;
+    map.getPane('fx').style.pointerEvents = 'none';
+    const fxRenderer = L.svg({ pane: 'fx' });
+    const FX_MS = 1300;
+    const fx = { all: 0, key: null, area: null, n: null, lost: null, count: null };
+    // Волна вокруг точки: янтарная — здесь никого, красная — нашли
+    function fxRing(point, color, waves) {
+      const ring = L.marker(point, { pane: 'fx', interactive: false, keyboard: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="fx-ring" style="--c: ${color}">${'<i></i>'.repeat(waves)}</div>` }) }).addTo(map);
+      setTimeout(() => ring.remove(), 1700);
+    }
+    // Карта сузилась: запоминаем отпавшее. Если поверх открыто окно сыгранной карты, покажем, когда его закроют
+    function fxNarrow(area, n) {
+      const key = seek.game ? seek.game.key : seek.live ? 'live' : null;
+      if (key && key === fx.key && fx.area && n < fx.n && !calmMQ.matches) {
+        const lost = area ? geoCut('difference', fx.area, area) : fx.area;
+        fx.lost = { shape: lost };
+        fx.count = { from: fx.count && !fx.count.at ? fx.count.from : fx.n, to: n, at: null };
+      } else if (key !== fx.key || n > fx.n) fx.count = null;
+      Object.assign(fx, { key, area, n });
+    }
+    function fxPlay() {
+      if (!fx.count || fx.count.at || ((seek.game && seek.game.reveal) || []).length) return;
+      fx.count.at = performance.now();
+      if (fx.lost && fx.lost.shape) {
+        const layer = L.geoJSON(fx.lost.shape, { pane: 'fx', renderer: fxRenderer, interactive: false, style: { stroke: false, fillColor: '#5eead4', fillOpacity: 0.42 } }).addTo(map);
+        layer.eachLayer((l) => { if (l._path) l._path.animate([{ opacity: 1 }, { opacity: 0.85, offset: 0.2 }, { opacity: 0 }], { duration: FX_MS, easing: 'ease-in', fill: 'forwards' }); });
+        setTimeout(() => layer.remove(), FX_MS);
+      }
+      fx.lost = null;
+      const tick = () => {
+        document.querySelectorAll('[data-left]').forEach((el) => { el.textContent = leftText(el.dataset.left); });
+        if (fx.count) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+    // Сколько мест показывать на счётчике прямо сейчас
+    function leftCount() {
+      const n = (ui.stops || []).length;
+      const c = fx.count;
+      if (!c || c.to !== n) return n;
+      if (!c.at) return c.from;
+      const k = Math.min(1, (performance.now() - c.at) / FX_MS);
+      if (k === 1) {
+        fx.count = null;
+        return n;
+      }
+      return c.from + (c.to - c.from) * (1 - (1 - k) ** 3);
+    }
+    function leftText(what) {
+      const n = leftCount();
+      const all = fx.all || 0;
+      if (what === 'pct') return `${all ? Math.round((n / all) * 100) : 0}%`;
+      return isZone() ? fmtKm2(zoneArea(n)) : `${Math.round(n)} ост.`;
+    }
+
     function renderSeeker() {
       if (SIM) return;
       applyBorder();
@@ -4187,8 +4276,11 @@
       ui.lastArea = nowArea;
       ui.stops = stops;
       ui.emptiedBy = emptiedBy;
+      fx.all = candidates().length;
+      fxNarrow(area, stops.length);
       renderUI();
       renderReveal();
+      fxPlay();
       updateWatch();
       drawMe();
       tidyLabels();
@@ -4378,6 +4470,8 @@
       seek.game.searches.push(seek.pin);
       saveSeek();
       renderSeeker();
+      fxRing(seek.pin, '#ff8a65', 1);
+      buzz('miss');
       showToast(game.real ? 'Здесь никого. Следующая проверка через 5 минут' : 'Здесь никого');
     }
 
@@ -4401,6 +4495,10 @@
       ui.answer = null;
       document.getElementById('toast').classList.replace('opacity-100', 'opacity-0');
       renderUI();
+      if (status !== 'found') return;
+      fxRing([lat, lng], '#ff4b2a', 3);
+      move(document.getElementById(isDesk() ? 'uBottom' : 'uSheet'), [{ translate: '0 40px', opacity: 0 }, { translate: '0 0', opacity: 1 }], 420);
+      buzz('found');
     }
 
     const SEEK_BTN = 'py-2.5 px-2 rounded-lg text-xs font-semibold border transition ';
@@ -4781,11 +4879,7 @@
     }
     function statsHtml() {
       const g = seek.game;
-      const stops = ui.stops || [];
-      const zone = isZone();
-      const left = zone ? fmtKm2(zoneArea(stops.length)) : `${stops.length} ост.`;
-      const pct = candidates().length ? Math.round((stops.length / candidates().length) * 100) : 0;
-      return `<div class="u-grid3"><div class="u-stat"><b style="color: var(--u-amber)">${g ? (g.pausedAt ? 'пауза' : fmtClock(g.clock || 0)) : '—'}</b><span>на часах</span></div><div class="u-stat"><b style="color: var(--u-teal)">${left}</b><span>осталось · ${pct}%</span></div><div class="u-stat"><b>${seek.questions.length}</b><span>вопросов</span></div></div>`;
+      return `<div class="u-grid3"><div class="u-stat"><b style="color: var(--u-amber)">${g ? (g.pausedAt ? 'пауза' : fmtClock(g.clock || 0)) : '—'}</b><span>на часах</span></div><div class="u-stat"><b style="color: var(--u-teal)" data-left="area">${leftText('area')}</b><span>осталось · <i data-left="pct" style="font-style: normal">${leftText('pct')}</i></span></div><div class="u-stat"><b>${seek.questions.length}</b><span>вопросов</span></div></div>`;
     }
     function conflictHtml() {
       if (!ui.stops || ui.stops.length) return '';
@@ -4802,10 +4896,11 @@
       const left = zone ? fmtKm2(after) : `${after} ост.`;
       const took = seek.game && seek.game.took;
       flashCard({ color: colorOf(q.type), title: QUESTION_TYPES[q.type].title(q), text: answerText(q), tone: ansTone(q),
-        tags: [[cut > 0 ? `−${cut}% · осталось ${left}` : `осталось ${left}`, 'rgba(45,212,191,0.12)', '#2dd4bf'], took ? [`+${cardCount(took)}`, 'rgba(147,197,253,0.12)', '#93c5fd'] : null].filter(Boolean) });
-      if (navigator.vibrate && seek.game && seek.game.real) navigator.vibrate(120);
+        tags: [[cut > 0 ? `−${cut}% · осталось ` : 'осталось ', 'rgba(45,212,191,0.12)', '#2dd4bf', left], took ? [`+${cardCount(took)}`, 'rgba(147,197,253,0.12)', '#93c5fd'] : null].filter(Boolean) });
+      buzz('answer');
     }
     function flashCard(card) {
+      move(document.getElementById('uAnswer'), [{ translate: '0 -16px', opacity: 0 }, { translate: '0 0', opacity: 1 }], 260);
       ui.answer = { ...card, at: Date.now() };
       clearTimeout(ui.answerTimer);
       ui.answerTimer = setTimeout(() => { ui.answer = null; renderUI(); }, card.dice ? 7600 : 7000);
@@ -4819,7 +4914,7 @@
         <div class="u-row" style="gap: 8px"><i style="width: 10px; height: 10px; border-radius: 3px; background: ${a.color}"></i><span style="font-size: 13px; color: var(--u-muted)">${escapeHtml(a.title)}</span><span class="u-sub" style="margin-left: auto; font-size: 12px">закроется через ${left} с</span></div>
         <div class="u-timer"><i style="background: ${a.tone}; animation-delay: -${age}s; animation-duration: ${a.dice ? 7.6 : 7}s"></i></div>
         ${a.dice ? trayHtml(a.dice.values, a.dice, 46) : ''}
-        <div class="u-row" style="flex-wrap: wrap; gap: 8px 12px"><span class="u-ans" style="color: ${a.tone}">${escapeHtml(a.text)}</span>${(a.tags || []).map(([t, bg, c]) => `<span class="u-tag" style="background: ${bg}; color: ${c}">${escapeHtml(t)}</span>`).join('')}</div></div>`;
+        <div class="u-row" style="flex-wrap: wrap; gap: 8px 12px"><span class="u-ans" style="color: ${a.tone}">${escapeHtml(a.text)}</span>${(a.tags || []).map(([t, bg, c, left]) => `<span class="u-tag" style="background: ${bg}; color: ${c}; font-variant-numeric: tabular-nums"><span>${escapeHtml(t)}${left ? `<span data-left="area">${leftText('area')}</span>` : ''}</span></span>`).join('')}</div></div>`;
     }
 
     // ----- До партии: главный экран, «Ещё», партии
@@ -5214,11 +5309,8 @@
     // ----- Сборка экрана
     function pillHtml() {
       const g = seek.game;
-      const stops = ui.stops || [];
-      const left = isZone() ? fmtKm2(zoneArea(stops.length)) : `${stops.length} ост.`;
-      const pct = candidates().length ? Math.round((stops.length / candidates().length) * 100) : 0;
       const gps = g && g.real ? `<i class="u-dot" style="background: ${meNow() ? '#34d399' : gpsNote === GPS_WAIT ? '#fbbf24' : '#6e7681'}; box-shadow: 0 0 0 3px ${meNow() ? 'rgba(52,211,153,0.25)' : 'transparent'}"></i>` : '';
-      return `<button type="button" data-ui="summary" class="u-pill u-glass" aria-label="Сводка партии">${gps}${g ? `<span class="u-ic" style="color: var(--u-amber)">${uIcon('clock', 16)}${g.pausedAt ? 'пауза' : fmtClock(g.clock || 0)}</span>` : ''}<span style="color: var(--u-teal)">${left} · ${pct}%</span><span style="color: var(--u-muted); margin-left: auto">${seek.questions.length} вопр.</span>${uIcon('next', 16, '#9da7b3')}</button>`;
+      return `<button type="button" data-ui="summary" class="u-pill u-glass" aria-label="Сводка партии">${gps}${g ? `<span class="u-ic" style="color: var(--u-amber)">${uIcon('clock', 16)}${g.pausedAt ? 'пауза' : fmtClock(g.clock || 0)}</span>` : ''}<span style="color: var(--u-teal)"><span data-left="area">${leftText('area')}</span> · <span data-left="pct">${leftText('pct')}</span></span><span style="color: var(--u-muted); margin-left: auto">${seek.questions.length} вопр.</span>${uIcon('next', 16, '#9da7b3')}</button>`;
     }
     function statusChipHtml() {
       const g = seek.game;
@@ -5293,6 +5385,9 @@
       sheetBox.classList.toggle('mini', ui.sheet === 'mini' && Boolean(sheet));
       sheetBox.innerHTML = sheet ? `<div class="u-card${ui.sheet === 'mini' ? ' u-minicard' : ''}" style="max-height: calc(100vh - 110px); max-height: calc(100dvh - 110px); overflow-y: auto">${sheet}</div>` : '';
       if (sheetBox.firstElementChild && ui.sheetKind === ui.sheet) sheetBox.firstElementChild.scrollTop = scroll;
+      // Шторка выезжает, когда открылась, а не при каждой перерисовке
+      if (sheet && !ui.sheetOpen) move(sheetBox, [{ translate: '0 24px', opacity: 0 }, { translate: '0 0', opacity: 1 }], 200);
+      ui.sheetOpen = Boolean(sheet);
       ui.sheetKind = ui.sheet;
 
       // Компьютер: колонки

@@ -1,6 +1,6 @@
 {
   // Сервер уведомлений: будит телефон к сроку. Описание в NOTES.md, «Уведомления при погашенном экране»
-  "name": "tbilisi-hide-seek-bell",
+  "name": "hide-and-seek",
   "main": "src/index.js",
   "compatibility_date": "2026-01-01",
   "workers_dev": true,

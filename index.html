@@ -4256,7 +4256,8 @@
     const SET_NAMES = { universities2: 'Вузы', malls: 'ТЦ', parks: 'Парки' };
     const deskMQ = window.matchMedia('(min-width: 1100px)');
     const isDesk = () => deskMQ.matches;
-    const uiMode = () => storageGet('hs_mode') || (isDesk() ? 'screen' : 'real');
+    // Пока режим не выбирали — «На экране», и на телефоне, и на компьютере. Выбор запоминается
+    const uiMode = () => storageGet('hs_mode') || 'screen';
     const ownDice = () => storageGet('hs_dice') === 'own';
     const fmtClock = (m) => (m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${String(m % 60).padStart(2, '0')}`);
     const fmtKm2 = (a) => `${a.toFixed(a < 10 ? 2 : 0).replace('.', ',')} км²`;
@@ -5861,9 +5862,8 @@
       fitToPolygon();
       // Старый режим судьи (якорные точки, зоны, редактор контура) удалён 21.12.2026, лежит в archive/zones-editor.html
       loadSeek();
-      // Ссылка для друга: …/#rules открывает правила, а игру — на экране, если режим ещё не выбирали
+      // Ссылка для друга: …/#rules открывает правила
       if (location.hash === '#rules') {
-        if (!storageGet('hs_mode')) storageSet('hs_mode', 'screen');
         ui.view = 'rules';
         history.replaceState(null, '', location.pathname + location.search);
       }

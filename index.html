@@ -353,6 +353,18 @@
     #uView { position: fixed; inset: 0; z-index: 1040; background: var(--u-bg); display: flex; flex-direction: column; }
     #uView .u-vhead { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--u-line); }
     #uView .u-vbody { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; }
+    #uRules { display: flex; flex-direction: column; gap: 14px; }
+    .u-rp { margin: 0; font-size: 15px; line-height: 1.5; color: #d5dce4; }
+    .u-rp b, .u-rul b { color: var(--u-txt); font-weight: 700; }
+    .u-rlead { font-size: 18px; font-weight: 700; color: var(--u-txt); }
+    .u-rh { font-size: 17px; font-weight: 800; }
+    .u-rul { margin: 0; padding-left: 18px; list-style: disc; display: flex; flex-direction: column; gap: 7px; font-size: 15px; line-height: 1.5; color: #d5dce4; }
+    .u-rul li::marker { color: var(--u-muted); }
+    .u-rstep { display: flex; gap: 12px; align-items: flex-start; }
+    .u-rstep i { flex-shrink: 0; width: 24px; height: 24px; border-radius: 12px; background: #21262d; color: var(--u-amber); font-style: normal; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+    .u-rcat { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+    .u-rsec { scroll-margin-top: 8px; }
+    .u-rsec .u-cardlog { font-size: 14px; line-height: 1.45; }
     #uView .u-vinner { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
     .u-game { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--u-line); color: var(--u-txt); background: none; border-left: 0; border-right: 0; border-top: 0; width: 100%; text-align: left; cursor: pointer; font-family: inherit; }
     .u-game:hover { background: rgba(255,255,255,0.03); }
@@ -428,6 +440,7 @@
     <div class="u-vbody"><div class="u-vinner">
       <div id="simPanel" class="space-y-4"></div>
       <div id="uMore"></div>
+      <div id="uRules"></div>
     </div></div>
   </div>
 
@@ -3536,7 +3549,8 @@
     // Цены в минутах игрового времени
     const SEARCH_MIN = 10;
     // В прятках в зоне обыск — пройти 150 м и посмотреть вокруг
-    const searchMin = () => (isZone() ? 3 : SEARCH_MIN);
+    const searchMinZone = 3;
+    const searchMin = () => (isZone() ? searchMinZone : SEARCH_MIN);
     const SEARCH_RADIUS = 200;
 
     // Грубая оценка дороги: пешком или 5 минут ожидания и транспорт 18 км/ч; улицы на 30% длиннее прямой
@@ -4565,7 +4579,8 @@
       else if (gameOn()) buttons = `<div class="u-grid2" style="margin-top: auto">${g.real ? `<button type="button" data-seek="pause" class="u-btn">${g.pausedAt ? 'Продолжить' : 'Пауза'}</button>` : `<button type="button" data-ui="close" class="u-btn">К карте</button>`}<button type="button" data-seek="giveup" class="u-btn red">${armedAction === 'giveup' ? 'Точно сдаться?' : 'Сдаться'}</button></div>`;
       else if (seek.live && !seek.game) buttons = `<button type="button" data-seek="reset" class="u-btn red" style="margin-top: auto">${armedAction === 'reset' ? 'Точно стереть все ответы?' : 'Закончить и стереть ответы'}</button>`;
       const real = g && gameOn() && g.real ? `<p class="u-note">${escapeHtml(gpsNote || (meNow() ? `GPS работает, точность ${Math.round(me.acc)} м.` : 'GPS пока молчит.'))}</p>` : '';
-      return `${answers}${carry}${extra}${cards}${stops}${real}${buttons}`;
+      const rules = '<button type="button" data-ui="rules" class="u-link" style="align-self: flex-start">Правила</button>';
+      return `${answers}${carry}${extra}${cards}${stops}${real}${rules}${buttons}`;
     }
     function statsHtml() {
       const g = seek.game;
@@ -4617,17 +4632,138 @@
       const startLabel = armedAction === 'startzonescreen' ? 'Стереть ответы и начать?' : real ? 'Поехали' : 'Начать';
       return `<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 22px; font-weight: 800">Hide + Seek Тбилиси</span>${real ? `<span style="font-size: 13px; color: ${d.warn ? '#fcd34d' : '#fde68a'}">☀ ${escapeHtml(d.text)}</span>` : '<span class="u-sub" style="font-size: 13px">Время на дорогу считает карта</span>'}</div>
         <div class="u-seg" role="group" aria-label="Как играем"><button type="button" data-ui="mode" data-value="real" class="${real ? 'on' : ''}" aria-pressed="${real}">Вживую</button><button type="button" data-ui="mode" data-value="screen" class="${real ? '' : 'on'}" aria-pressed="${!real}">На экране</button></div>
-        <p class="u-txt">Карта прячется в 400 м от одной из остановок. Место выбирает сама: из трёх случайных чаще берёт то, где труднее найти. ${real ? 'В серых местах (промзоны, железная дорога) прятаться не советуем, но иногда она рискует и встаёт у края промзоны. Заходить туда не надо: рядом с ней телефон подскажет, а она выйдет к краю.' : 'В серых местах (промзоны, железная дорога, кладбища, школы) её нет.'} Найден, когда вы в 40 м.${real ? ' Ездите по городу, место берётся с GPS. Остановка — такая, куда отсюда можно доехать за 1 ч 15 мин.' : ' Вы стартуете с одной из станций метро.'}</p>
+        <p class="u-txt">Бот прячется в 400 м от одной из остановок. Место выбирает сам: из трёх случайных чаще берёт то, где труднее найти. ${real ? 'В серых местах (промзоны, железная дорога) прятаться не советуем, но иногда он рискует и встаёт у края промзоны. Заходить туда не надо: рядом с ней телефон подскажет, а он выйдет к краю.' : 'В серых местах (промзоны, железная дорога, кладбища, школы) его нет.'} Найден, когда вы в 40 м.${real ? ' Ездите по городу, место берётся с GPS. Остановка — такая, куда отсюда можно доехать за 1 ч 15 мин.' : ' Вы стартуете с одной из станций метро.'}</p>
         <button type="button" data-seek="${real ? 'startzone' : 'startzonescreen'}" class="u-big u-accb">${startLabel}</button>
-        <div class="u-grid2"><button type="button" data-seek="${real ? 'dailyreal' : 'dailyscreen'}" class="u-btn">Задание дня</button><button type="button" data-ui="more" class="u-btn">Ещё</button></div>
+        <div class="u-grid3"><button type="button" data-seek="${real ? 'dailyreal' : 'dailyscreen'}" class="u-btn">Задание дня</button><button type="button" data-ui="rules" class="u-btn">Правила</button><button type="button" data-ui="more" class="u-btn">Ещё</button></div>
         <div class="u-links">${real ? '<button type="button" data-seek="check" class="u-link">Проверить телефон</button>' : '<span></span>'}<button type="button" data-ui="games" class="u-link">Партии и разбор</button></div>`;
+    }
+    // ----- Правила: коротко и полностью. Числа, вопросы и карты берутся из самих правил игры, чтобы текст не отставал
+    const rulesLink = () => `${location.origin}${location.pathname}#rules`;
+    function rulesHtml() {
+      const full = ui.rules === 'full';
+      return `<div class="u-seg" role="group" aria-label="Версия правил"><button type="button" data-ui="rules" data-value="short" class="${full ? '' : 'on'}" aria-pressed="${!full}">Коротко</button><button type="button" data-ui="rules" data-value="full" class="${full ? 'on' : ''}" aria-pressed="${full}">Полностью</button></div>
+        ${(full ? rulesFull() : rulesShort()).replace(/(\d) (?=(?:м|км|мин)(?![а-яё]))/g, '$1\u00a0')}
+        <div class="u-grid2"><button type="button" data-ui="ruleslink" class="u-btn">Скопировать ссылку</button><button type="button" data-ui="back" class="u-btn">${seek.game || seek.live ? 'К партии' : 'К игре'}</button></div>`;
+    }
+    function rulesShort() {
+      const step = (n, title, text) => `<div class="u-rstep"><i>${n}</i><p class="u-rp"><b>${title}</b> ${text}</p></div>`;
+      return `<p class="u-rp u-rlead">Бот спрятался в Тбилиси и стоит на месте. Найдите его как можно быстрее.</p>
+        <div class="u-card tight" style="box-shadow: none">
+          ${step(1, 'Поставьте пин.', 'Вы начинаете у станции метро. Пин на карте показывает, откуда будет задан вопрос.')}
+          ${step(2, 'Задайте вопрос.', `Например: «Ты не дальше 2 км от меня?» На часы добавятся дорога до пина и ${ANSWER_MIN} минут на ответ. Бот не врёт.`)}
+          ${step(3, 'Смотрите на карту.', 'После ответа она сама убирает места, где его быть не может.')}
+          ${step(4, 'Ждите помех.', 'За каждый ответ бот берёт карты. Бонусы добавят ему время в конце, проклятия мешают вам прямо сейчас.')}
+          ${step(5, 'Проверьте место.', `Когда область станет маленькой, поставьте пин и нажмите кнопку с лупой. Бот найден, если он в ${ZONE_FOUND} м от пина. Проверка стоит дорогу и ${searchMinZone} минуты.`)}
+        </div>
+        <p class="u-rp"><b>Итог:</b> время на часах плюс бонусы, которые остались у бота на руке. Чем меньше, тем лучше.</p>
+        <div class="u-card tight" style="box-shadow: none"><span class="u-rh">Полезно знать</span><ul class="u-rul">
+          <li>Часы идут только от ваших действий. Думать и двигать пин можно сколько угодно.</li>
+          <li>Тот же вопрос второй раз даёт боту вдвое больше карт.</li>
+          <li>Партия сохраняется в браузере, её можно закрыть и продолжить потом.</li>
+          <li>«Задание дня» прячет бота в одном и том же месте для всех. Так удобно сравнить результат с другом.</li>
+        </ul></div>
+        <p class="u-note">Это правила игры «На экране». Как играть вживую, с GPS, написано в полной версии.</p>`;
+    }
+    // Как карта работает на экране, если одного её текста мало
+    const RULE_NOTES = {
+      random: 'Ваш вопрос не считается заданным.',
+      veto: 'Карт за него бот не берёт.',
+      troll: `Подойдёт любое место в ${BRIDGE_RADIUS} м от моста, мосты появятся на карте. У термометра важен только конец пути.`,
+      door: 'На экране кубики бросает сама игра.',
+      uturn: 'Срабатывает сама, пока вы едете к пину. Вопрос при этом не задаётся, пин остаётся там, где вас высадили.',
+      agent: 'Нажмите «Сходить туда»: уйдёт дорога и 5 минут.',
+      hangman: `Можно ошибиться ${HANGMAN_LIVES - 1} раз. На ${HANGMAN_LIVES}-й ошибке вы теряете 10 минут, и проклятие снимается.`,
+      memory: 'Всего групп пять, закрытая зачёркнута.',
+      brain: 'Такой вопрос считается заданным.',
+      urban: `В игре это значит: не ближе ${REAL_RADIUS} м к станции метро.`,
+      uphill: 'Подходящие места на карте розовые. У термометра важен только конец пути.',
+      metro: 'Дорогу игра пересчитает сама.',
+      nometro: 'Дорогу игра пересчитает сама. Вместе с «Только метро» остаётся идти пешком.'
+    };
+    function rulesFull() {
+      const card = (id, title, inner) => `<section id="r-${id}" class="u-card tight u-rsec" style="box-shadow: none"><span class="u-rh">${title}</span>${inner}</section>`;
+      const ul = (items) => `<ul class="u-rul">${items.map((t) => `<li>${t}</li>`).join('')}</ul>`;
+      const para = (t) => `<p class="u-rp">${t}</p>`;
+      const list = (names) => escapeHtml(names.join(', '));
+      const deck = Object.entries(CARDS);
+      const total = deck.reduce((sum, [, c]) => sum + c.n, 0);
+      const row = ([id, c], real = false) => `<div class="u-cardlog"><b style="color: ${c.curse ? '#c4b5fd' : c.min ? '#fcd34d' : '#7dd3fc'}">${escapeHtml(c.name)}</b> <span class="u-sub">×${real ? c.real : c.n}</span>${c.text ? `<br/>${escapeHtml(c.text)}${!real && RULE_NOTES[id] ? ` ${escapeHtml(RULE_NOTES[id])}` : ''}` : ''}${c.cost ? `<br/><span class="u-sub" style="font-size: 12px">Условие для бота: ${escapeHtml(c.cost)}</span>` : ''}</div>`;
+      const group = (ci, items) => `<div class="u-rcat" style="--c: ${CAT_COLORS[ci]}"><div class="u-cathead"><i></i><b>${CATEGORIES[ci].name}</b><span>бот берёт ${CATEGORIES[ci].draw[0]}, оставляет ${CATEGORIES[ci].draw[1]}</span></div>${items.map((t) => para(t)).join('')}</div>`;
+      const sets = Object.values(PLACE_SETS).filter((x) => !x.legacy).map((x) => x.name.toLowerCase());
+      const tent = (r) => Object.values(TENTACLE_SETS).filter((x) => x.r === r).map((x) => x.name.toLowerCase());
+      const nav = [['go', 'Цель и время'], ['place', 'Где прячется'], ['ask', 'Вопросы'], ['cards', 'Карты'], ['curses', 'Проклятия'], ['find', 'Как поймать'], ['live', 'Вживую']];
+      return `<nav class="u-chips wrap" aria-label="Разделы" style="--c: var(--u-line)">${nav.map(([id, t]) => `<button type="button" class="u-chip" data-ui="rulesgo" data-value="${id}">${t}</button>`).join('')}</nav>
+        ${card('go', 'Цель и время', `${para('Бот спрятался и не двигается. Вы ищете его, задавая вопросы. Чем меньше итог, тем лучше.')}${ul([
+          '<b>Итог</b> = время на часах + бонусы времени, которые остались у бота на руке к концу.',
+          `Старт на экране: случайная станция метро из пяти (${list(SCREEN_STARTS.map((x) => x.name))}). В «Задании дня» всегда Вокзальная площадь.`,
+          `Вопрос стоит дорогу до пина и ${ANSWER_MIN} минут на ответ.`,
+          `Проверка «Он здесь?» стоит дорогу до пина и ${searchMinZone} минуты.`,
+          'Дорогу считает игра: пешком, на автобусе или на метро, с ожиданием и пересадками. Она берёт самый быстрый путь.',
+          'Пока вы думаете и двигаете пин, часы стоят. Дорога списывается, только когда вы спрашиваете, проверяете место или запоминаете начало термометра.',
+          'Можно сдаться: бот покажет, где прятался.'
+        ])}`)}
+        ${card('place', 'Где прячется бот', `${ul([
+          `Не дальше ${ZONE_RADIUS} м от одной из остановок: метро, канатки или автобуса, который ходит часто.`,
+          `Туда можно доехать от старта за ${REACH.limit} минут или быстрее.`,
+          'Из трёх случайных мест он чаще выбирает то, где его труднее найти.',
+          'Рядом есть улица или дорожка, и место не внутри здания.'
+        ])}${para('<b>Где он не прячется:</b> за границей игры, в воде, на рельсах, в промзонах и гаражах, на военных участках и кладбищах, на территории школ и детских садов. Крупные закрытые участки на карте можно подсветить серой дымкой. Места проверены по карте, но не на улице, поэтому изредка может попасться неудачное.')}`)}
+        ${card('ask', 'Вопросы', `${ul([
+          'Все вопросы открыты с самого начала, порядок любой.',
+          'Вопрос задаётся от пина, а не от места, где вы были раньше.',
+          'Бот всегда отвечает правду. Все расстояния считаются по прямой.',
+          'Повторить тот же вопрос можно, но бот возьмёт карты дважды, в третий раз четырежды. Место пина не важно: «Радар 2 км» остаётся тем же вопросом.',
+          'Нельзя спросить то, что уже ясно из прошлых ответов. Игра предложит передвинуть пин.'
+        ])}
+          ${group(0, [`Бот ближе выбранного расстояния от вас? ${list([...ZONE_RADAR, ...RADAR_RADII].map(fmtKm))}.`])}
+          ${group(1, [`Вы запоминаете начало и отъезжаете ровно на выбранное расстояние. Ответ: стало теплее (ближе к боту) или холоднее. ${list([...ZONE_THERMO, ...THERMO_DISTS].map(fmtKm))}.`])}
+          ${group(2, [
+            `<b>Автобус.</b> Останавливается ли рядом с ним (до ${STOP_BUS_RADIUS} м) хотя бы один маршрут, который есть в ${PIN_BUS_RADIUS} м от вас? Если автобусов рядом с пином нет, спросить нельзя.`,
+            '<b>Квартал.</b> Он в вашем квартале или в соседнем?',
+            '<b>Метро.</b> Ближайшая к нему станция та же, что и к вам?',
+            '<b>Берег.</b> Он на том же берегу Куры? Ответ можно получить один раз за партию.'
+          ])}
+          ${group(3, [
+            '<b>Высота.</b> Он выше или ниже вас над уровнем моря?',
+            `<b>Ориентир.</b> Он ближе к ориентиру, чем вы? На выбор: ${list(Object.values(LANDMARKS).map((x) => x.name))}.`,
+            '<b>Кура.</b> Он ближе к реке, чем вы?',
+            '<b>Сторона света.</b> Он севернее или южнее вас? Отдельный вопрос: восточнее или западнее?',
+            `<b>Ближайший.</b> Ближайшее к нему место из списка то же, что и к вам? Списки: ${list(sets)}.`
+          ])}
+          ${group(4, [`К какому месту из списка вокруг вас он ближе всего? Если он вне круга, ответ будет «дальше». Круг 2 км: ${list(tent(2000))}. Круг 4 км: ${list(tent(4000))}. Нужно, чтобы внутри круга было хотя бы одно такое место.`])}`)}
+        ${card('cards', 'Карты бота', `${ul([
+          `В колоде ${total} карт. После ответа бот смотрит несколько карт и часть оставляет себе. Сколько именно, написано у каждой группы вопросов.`,
+          'На руке не больше 6 карт, лишние он сбрасывает.',
+          'В тексте карт бот назван «прячущийся».',
+          'Бонусы времени считаются, только если дожили на руке до конца. Когда бот платит ими за проклятия, они сгорают.',
+          'Если колода кончилась, она собирается заново.'
+        ])}<div class="u-list">${deck.filter(([, c]) => c.n && !c.curse).map((x) => row(x)).join('')}</div>`)}
+        ${card('curses', 'Проклятия', `${ul([
+          'Бот разыгрывает проклятие сам, если выполнено условие.',
+          'Разные проклятия могут действовать одновременно. Второе такое же не сыграет, пока действует первое.',
+          'Пока висит проклятие с заданием, спрашивать нельзя: сначала выполните его.'
+        ])}<div class="u-list">${deck.filter(([, c]) => c.n && c.curse).map((x) => row(x)).join('')}</div>`)}
+        ${card('find', 'Как поймать', `${ul([
+          `Поставьте пин и нажмите кнопку с лупой. Бот найден, если он в ${ZONE_FOUND} м от пина. Если его там нет, время всё равно уйдёт, а проверенный круг пропадёт с карты.`,
+          'Иногда бота можно заметить случайно, и партия сразу закончится. Там, где вы остановились: до 40 м шанс 50%, до 80 м шанс 20%. По дороге пешком: до 20 м от пути 40%, до 40 м 15%. Из транспорта его не видно.',
+          'После партии можно сравнить себя с ботами-искателями: «Партии и разбор».'
+        ])}`)}
+        ${card('live', 'Если играете вживую', `${para('Прячется тоже бот, но ездите и ходите вы по-настоящему, а телефон следит за местом по GPS. Вопросы и цель те же. Отличия:')}${ul([
+          'Часы идут сами. Есть пауза.',
+          `Спрашивать можно только оттуда, где вы стоите: пин не дальше ${PLACE_SLACK} м от вас.`,
+          'Ответ приходит за 1–5 минут. До него новый вопрос задать нельзя, но ехать можно.',
+          'Термометр отправится сам, когда вы отъедете на нужное расстояние.',
+          `Нажмите «Нашёл», когда вы в ${ZONE_FOUND} м от него. Следующая попытка через 5 минут. Чем ближе вы проходите, тем вероятнее, что игра заметит его сама.`,
+          `Задания проклятий выполняются на улице. Не получается: нажмите кнопку в карточке, бот получит ${SKIP_MIN} минут.`,
+          'Изредка бот прячется у края серой дымки. Внутрь не заходите: телефон подскажет, когда вы рядом, и хватит подойти к краю.',
+          'Если место недоступно, отметьте его кнопкой «Сюда не пройти» в меню слоёв. В ваших новых партиях бот там не спрячется.',
+          'Не заходите в закрытые дворы и на рельсы, не бросайте кубик в людей и на дорогу.'
+        ])}${para('Некоторые проклятия в живой колоде есть в другом количестве. А эти встречаются только вживую:')}<div class="u-list">${deck.filter(([, c]) => !c.n && c.real).map((x) => row(x, true)).join('')}</div>`)}`;
     }
     function moreHtml() {
       const row = (title, sub, inner) => `<div class="u-card tight" style="box-shadow: none"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 700">${title}</span><span class="u-sub" style="font-size: 12px">${sub}</span></div>${inner}</div>`;
-      const inDeck = Object.values(CARDS).filter((c) => deckCount(c, !seek.game || isReal()));
       return [
-        row('Правила и колода', 'Вопросы, цены, карты прячущегося', `<p class="u-txt">За каждый ответ прячущийся тянет карты: радар и термометр — 2, оставляет 1; совпадения и сравнения — 3, оставляет 1; «Что ближе?» — 4, оставляет 2. Повтор того же вопроса — вдвое больше карт, потом вчетверо. Бонусы времени засчитываются, если остались у него на руке, когда его нашли. По мотивам Jet Lag: The Game – Hide + Seek.</p>
-          <details><summary class="u-link" style="display: inline">Что в колоде</summary><div class="u-list" style="margin-top: 8px">${inDeck.map((c) => `<div class="u-cardlog"><b style="color: ${c.curse ? '#c4b5fd' : c.min ? '#fcd34d' : '#7dd3fc'}">${c.name}</b> ×${deckCount(c, !seek.game || isReal())}${c.text ? `. ${escapeHtml(c.text)}` : ''}${c.cost ? ` Условие: ${escapeHtml(c.cost)}.` : ''}</div>`).join('')}</div></details>`),
+        row('Правила', 'Коротко и полностью: вопросы, карты, проклятия', '<button type="button" data-ui="rules" class="u-btn">Открыть правила</button>'),
         row('Прятки на остановке', 'Старый режим: прячущийся стоит на самой остановке', `<div class="u-grid2"><button type="button" data-seek="startreal" class="u-btn">Вживую</button><button type="button" data-seek="start" class="u-btn">${armedAction === 'start' ? 'Стереть ответы?' : 'На экране'}</button></div>`),
         row('Прячется человек', 'Вы записываете ответы живого прячущегося, карта сама не отвечает', '<button type="button" data-seek="live" class="u-btn">Начать</button>'),
         row('Телефон и пробная прогулка', 'GPS, экран, заряд; короткая партия рядом с вами', '<button type="button" data-seek="check" class="u-btn">Проверить телефон</button>'),
@@ -4784,6 +4920,11 @@
         document.getElementById('uViewTitle').textContent = 'Ещё';
         document.getElementById('uMore').innerHTML = moreHtml();
       }
+      if (ui.view === 'rules') {
+        document.getElementById('uViewTitle').textContent = 'Правила';
+        document.getElementById('uRules').innerHTML = rulesHtml();
+      }
+      document.getElementById('uRules').classList.toggle('u-hide', ui.view !== 'rules');
       document.getElementById('simPanel').classList.toggle('u-hide', ui.view !== 'games');
       document.getElementById('uMore').classList.toggle('u-hide', ui.view !== 'more');
       if (ui.view === 'games') document.getElementById('uViewTitle').textContent = 'Партии и разбор';
@@ -4814,7 +4955,17 @@
       else if (action === 'mode') storageSet('hs_mode', value);
       else if (action === 'dice') storageSet('hs_dice', value);
       else if (action === 'more') ui.view = 'more';
-      else if (action === 'back') ui.view = null;
+      else if (action === 'rules') {
+        ui.view = 'rules';
+        ui.rules = value || 'short';
+        document.querySelector('#uView .u-vbody').scrollTop = 0;
+      } else if (action === 'rulesgo') {
+        document.getElementById(`r-${value}`).scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      } else if (action === 'ruleslink') {
+        copyTextToClipboard(rulesLink(), 'Ссылка скопирована: откроются правила и игра на экране');
+        return;
+      } else if (action === 'back') ui.view = null;
       else if (action === 'stops') {
         seek.showStops = !seek.showStops;
         saveSeek();
@@ -5710,6 +5861,12 @@
       fitToPolygon();
       // Старый режим судьи (якорные точки, зоны, редактор контура) удалён 21.12.2026, лежит в archive/zones-editor.html
       loadSeek();
+      // Ссылка для друга: …/#rules открывает правила, а игру — на экране, если режим ещё не выбирали
+      if (location.hash === '#rules') {
+        if (!storageGet('hs_mode')) storageSet('hs_mode', 'screen');
+        ui.view = 'rules';
+        history.replaceState(null, '', location.pathname + location.search);
+      }
       setRole('seeker');
       // Кнопки на телефоне стоят над строкой авторов карты, какой бы высоты она ни была
       const attrEl = document.querySelector('.leaflet-control-attribution');

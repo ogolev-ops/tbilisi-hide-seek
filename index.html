@@ -4195,13 +4195,13 @@
     // Движения живут отдельно от разметки, поэтому перерисовка экрана их не сбивает
     const calmMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
     // На экране телефон в руке, вживую — в кармане: там вибрация длиннее. На iPhone сайты вибрировать не могут
-    const BUZZ = { answer: [[70], [200, 100, 200]], card: [[50], [120]], curse: [[80, 60, 80, 60, 200], [200, 80, 200, 80, 400]], miss: [[130], [150]], found: [[80, 60, 80, 60, 350], [200, 100, 200, 100, 600]],
+    const BUZZ = { answer: [[25], [200, 100, 200]], card: [[20], [120]], curse: [[30, 70, 30, 70, 60], [200, 80, 200, 80, 400]], miss: [[45], [150]], found: [[30, 70, 30, 70, 110], [200, 100, 200, 100, 600]],
       haze: Array(2).fill([80, 120, 80]), thermo: Array(2).fill([200]), max: Array(2).fill([1000]), uturn: Array(2).fill([300, 150, 300]) };
     // Кубики: дрожь в руке, удары о стол в такт отскокам на экране (dieHtml), последний самый сильный
-    // Короче 40 мс слабые моторчики не передают
-    const DICE_BUZZ = [45, 95, 40, 100, 40, 100, 80, 424, 65, 411];
-    BUZZ.die = Array(2).fill([...DICE_BUZZ, 160]);
-    BUZZ.dice = Array(2).fill([...DICE_BUZZ, 80, 80, 160]);
+    // Сила вибрации сайту недоступна, только длительность: чем короче, тем мягче
+    const DICE_BUZZ = [12, 128, 10, 130, 10, 130, 25, 479, 20, 456];
+    BUZZ.die = Array(2).fill([...DICE_BUZZ, 45]);
+    BUZZ.dice = Array(2).fill([...DICE_BUZZ, 30, 120, 45]);
     function buzz(kind) {
       if (SIM || !navigator.vibrate) return;
       const live = ui.view === 'fx' ? lab.live : Boolean(seek.game && seek.game.real);
@@ -5677,7 +5677,9 @@
 
     function handleSeekAction(action, value) {
       syncClock();
-      if (/^(start|daily|live$|reset$)/.test(action)) {
+      // «Закончить» сначала переспрашивает: сводку не закрываем, иначе второе нажатие сделать негде
+      const asksFirst = action === 'reset' && armedAction !== 'reset' && (seek.game || seek.questions.length);
+      if (/^(start|daily|live$|reset$)/.test(action) && !asksFirst) {
         ui.picked = false;
         ui.sheet = null;
         ui.view = null;
@@ -5852,7 +5854,7 @@
           return;
         }
       } else if (action === 'reset') {
-        if (confirmTwice('reset')) seek = { ...newSeek(), pin: seek.pin };
+        if (confirmTwice('reset', Boolean(seek.game || seek.questions.length))) seek = { ...newSeek(), pin: seek.pin };
       }
       saveSeek();
       renderSeeker();

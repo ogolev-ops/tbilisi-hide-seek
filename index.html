@@ -44,7 +44,6 @@
         if (!guard.why) guard.why = [title, text, slow];
         title = guard.why[0];
         text = guard.why[1];
-        if (!document.body) { setTimeout(function () { stop(title, text, slow); }, 50); return; }
         guard.shown = true;
         var fails = slow || guard.why[2] ? 0 : Number(get(FAILS) || 0) + 1, save = get(SAVE);
         if (fails) set(FAILS, String(fails)); // сеть не считаем: партия тут ни при чём
@@ -67,7 +66,8 @@
           set(FAILS, null);
           reload();
         }));
-        document.body.appendChild(box);
+        // Пока файлы из шапки не дошли, body ещё нет: крепим к самой странице
+        (document.body || document.documentElement).appendChild(box);
       }
       // Сломалось посреди игры: полоска снизу, игру не закрываем
       function stumble() {
@@ -88,8 +88,7 @@
       }
       guard.done = function () {
         guard.ready = true;
-        var box = document.getElementById('bootFail');
-        if (box) box.remove();
+        ['bootFail', 'bootLoad'].forEach(function (id) { var el = document.getElementById(id); if (el) el.remove(); });
         guard.shown = false;
         set(FAILS, null);
       };
@@ -108,8 +107,6 @@
   <!-- Всё нужное лежит рядом, в lib/: чужие сайты не могут сломать запуск. Снаружи только картинки карты -->
   <link rel="preload" href="lib/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="lib/leaflet-1.9.4.css" />
-  <script src="lib/leaflet-1.9.4.js"></script>
-  <script src="lib/turf-6.5.0.js"></script>
 
   <style>
     @font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(lib/inter-cyrillic-ext.woff2) format('woff2'); unicode-range: U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F; }
@@ -407,10 +404,7 @@
     @keyframes uTimer { to { transform: scaleX(0); } }
     .u-ans { font-size: 26px; font-weight: 800; line-height: 1.15; }
     .u-tag { height: 28px; border-radius: 8px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; padding: 0 10px; font-variant-numeric: tabular-nums; }
-    .u-legend { position: absolute; z-index: 1001; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
-    .u-legend span { display: flex; align-items: center; gap: 8px; color: var(--u-muted); }
-    .u-legend b { margin-left: auto; padding-left: 12px; color: var(--u-txt); font-variant-numeric: tabular-nums; }
-    .u-legend i { width: 10px; height: 10px; border-radius: 3px; }
+
     /* Проклятие */
     .hidden { display: none !important; }
     .u-curse { border-radius: 16px; background: #23153f; border: 1px solid #7c3aed; padding: 14px; display: flex; flex-direction: column; gap: 10px; color: #ede9fe; }
@@ -521,6 +515,7 @@
   <link rel="stylesheet" href="lib/style.css?v=1" />
 </head>
 <body class="bg-[#0d1117] text-[#e6edf3] h-screen w-screen overflow-hidden flex">
+  <div id="bootLoad" role="status" style="position: fixed; inset: 0; z-index: 4000; display: flex; align-items: center; justify-content: center; background: #0d1117; color: #9da7b3; font-size: 15px">Загружаю…</div>
   <svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs><radialGradient id="noHideFade"><stop offset="0.6" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="noHideSpot-hover" maskUnits="userSpaceOnUse"><circle fill="url(#noHideFade)"/></mask><mask id="noHideSpot-pin" maskUnits="userSpaceOnUse"><circle fill="url(#noHideFade)"/></mask><mask id="noHideSpot-me" maskUnits="userSpaceOnUse"><circle fill="url(#noHideFade)"/></mask><filter id="noHideBlur" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="4"/></filter></defs></svg>
 
   <!-- Компьютер: слева вопросы, справа ответы и проклятия. Телефон: только карта, остальное всплывает -->
@@ -590,6 +585,9 @@
     class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[1100] px-4 py-2 rounded-full bg-[#161b22]/95 border border-white/15 text-[#e6edf3] text-xs font-semibold shadow-2xl pointer-events-none opacity-0 translate-y-2 transition-all duration-200"
   ></div>
 
+  <!-- Библиотеки здесь, а не в шапке: пока они едут, браузер уже рисует «Загружаю…» и экран сбоя -->
+  <script src="lib/leaflet-1.9.4.js"></script>
+  <script src="lib/turf-6.5.0.js"></script>
   <script>
     // Режим симуляции (tools/sim.js): те же правила, но без отрисовки, сохранений, истории и сообщений
     let SIM = false;
@@ -4520,7 +4518,7 @@
       }).join('');
     }
 
-    // Сколько останется при «да» и при «нет» (прятки в зоне, вопросы с двумя ответами)
+    // Сколько останется при «да» и при «нет». Только для советов обучения словами: игроку эти числа не показываем
     function yesNoLeft(question) {
       const type = QUESTION_TYPES[question.type];
       if (!isZone() || !ui.stops || type.options(question).length !== 2 || !draftReady(true)) return null;
@@ -4529,11 +4527,6 @@
       return { yes: zoneArea(yes), no: zoneArea(ui.stops.length - yes), labels: type.options(question) };
     }
 
-    // Подпись в углу карты (компьютер): сколько останется при «да» и при «нет»
-    function legendHtml() {
-      const yn = yesNoLeft(currentQuestion());
-      return yn ? `<div class="u-legend u-glass" style="left: 16px; top: 16px"><span><i style="background: #6ee7b7"></i>${escapeHtml(yn.labels[0])} — останется<b>${fmtKm2(yn.yes)}</b></span><span><i style="background: #fca5a5"></i>${escapeHtml(yn.labels[1])} — останется<b>${fmtKm2(yn.no)}</b></span></div>` : '';
-    }
     // Плитка доски → черновик вопроса: 'radar|r|1000', 'places|set|parks', 'height'
     function applyPick(value) {
       const [type, field, raw] = String(value).split('|');
@@ -4542,14 +4535,11 @@
       if (field) seek.draft[field] = field === 'r' || field === 'd' ? Number(raw) : raw;
       return true;
     }
-    // Наведение на плитку (компьютер): карта и подпись показывают этот вопрос, выбранный не меняется
+    // Наведение на плитку (компьютер): карта показывает этот вопрос, выбранный не меняется
     function previewMap() {
       if (!ui.mapArgs) return;
       drawSeekerMap(...ui.mapArgs);
-      const top = document.getElementById('uTop');
-      const old = top.querySelector('.u-legend');
-      if (old) old.remove();
-      top.insertAdjacentHTML('beforeend', legendHtml());
+      tidyLabels();
     }
     function endHover() {
       if (!ui.hoverDraft) return;
@@ -4580,9 +4570,7 @@
       const cursed = curseBlocked();
       const ready = draftReady();
       const deal = gameOn() && cardsOn() && ready ? drawFor(question) : null;
-      const yn = yesNoLeft(question);
       const info = cursed ? 'сначала снимите проклятие'
-        : yn ? `${yn.labels[0].split(',')[0]} ${fmtKm2(yn.yes)} · ${yn.labels[1].split(',')[0]} ${fmtKm2(yn.no)}`
           : !ready && seek.draft.type === 'thermo' ? (!seek.draft.a ? 'запомните начало' : gameOn() && isReal() ? `задастся сам, когда отъедете на ${fmtKm(seek.draft.d)}` : `передвиньте пин на ${fmtKm(seek.draft.d)}`)
             : !ready ? (blockReason() || 'передвиньте пин')
             : gameOn() && !seek.game.real ? `дорога ${roadMinutes()} + ответ ${answerMin()} мин` : 'нажмите, чтобы развернуть';
@@ -4620,14 +4608,6 @@
       const blocked = blockReason();
       const cursed = curseBlocked();
       const askText = draftReady(true) ? (plainNames() ? `<p class="u-ask">${escapeHtml(plainAsk(question))}</p>` : `<p class="u-q">${escapeHtml(type.ask(question).split('\n')[0])}</p>`) : '';
-      let possible = '';
-      if (isMulti(question) && seek.questions.length && ui.stops) {
-        const open = new Set(ui.stops.map((s) => type.test(question, infoOf(s))));
-        const names = type.options(question).filter((_, v) => open.has(v));
-        if (names.length > 1 && names.length < type.options(question).length) possible = `<p class="u-txt">Ещё возможны: ${escapeHtml(names.join(', '))}</p>`;
-      }
-      const yn = yesNoLeft(question);
-      const split = yn && !desk ? `<div class="u-info"><span><b style="color: #6ee7b7">${escapeHtml(yn.labels[0])}</b> → ${fmtKm2(yn.yes)}</span><span><b style="color: #fca5a5">${escapeHtml(yn.labels[1])}</b> → ${fmtKm2(yn.no)}</span></div>` : '';
       let thermo = '';
       if (draft.type === 'thermo') {
         const dist = draft.a ? map.distance(draft.a, seek.pin) : 0;
@@ -4660,7 +4640,7 @@
           <div class="u-grid2">${type.options(question).map((label, v) => `<button type="button" data-seek="answer" data-value="${v}" class="u-btn" style="border-color: ${isMulti(question) ? '#7c3aed' : v === 0 ? '#059669' : '#dc2626'}">${escapeHtml(label)}</button>`).join('')}</div>`;
       }
       const reason = blocked && !cursed && !(draft.type === 'thermo' && !draft.a) ? `<p class="u-warn">${escapeHtml(blocked)}</p>` : '';
-      return `${head}${chips}${askText}${possible}${reason}${split}${thermo}${action}`;
+      return `${head}${chips}${askText}${reason}${thermo}${action}`;
     }
 
     // ----- «Он здесь?» / «Нашёл»
@@ -5136,7 +5116,7 @@
         case TUT_GUIDE: {
           if (curseBlocked()) return `Сначала снимите проклятие. ${desk ? 'Справа' : 'Нажмите на фиолетовую плашку вверху: там'} написано, что делать.`;
           return [
-            'Хороший вопрос делит зелёную область примерно пополам. Ставьте пин ближе к её середине и сравнивайте вопросы: перед «Задать» видно, сколько останется при каждом ответе.',
+            'Хороший вопрос делит зелёную область примерно пополам. Ставьте пин ближе к её середине: жёлтое на карте показывает, о чём вопрос.',
             'Осталась часть города. Переезжайте туда. Вблизи полезнее «Радар» на 1–2 км и вопрос, кто севернее или восточнее. С каждым ответом берите расстояние меньше.',
             'Вы почти у цели, карта приближена. Теперь нужны короткие расстояния: «Радар» на 100–400 м. Дорога здесь занимает минуты, поэтому место менять выгодно.',
             `Осталось несколько мест, пора проверять. Поставьте пин на зелёное и нажмите ${desk ? '«Он здесь?»' : 'лупу'}. Бота нет в ${ZONE_FOUND} м? Этот круг пропадёт, проверяйте соседнее место.`
@@ -5269,10 +5249,9 @@
 
       // Верх карты
       const chips = curses.map((c) => `<button type="button" data-ui="curse" class="u-cursechip">${uIcon('curse', 15)}${escapeHtml(CARDS[c.id].name)}${c.until ? ` · ${Math.max(0, c.until - g.clock)} мин` : BLOCK_CURSES.includes(c.id) ? ' · вопросы закрыты' : ''}</button>`).join('');
-      const legend = desk && asking ? legendHtml() : '';
       const layersBtn = `<button type="button" data-ui="layers" class="u-fab u-glass u-ab" style="top: ${desk ? 16 : 'max(12px, env(safe-area-inset-top))'}${desk ? 'px' : ''}; right: ${desk ? 16 : 12}px" aria-label="Слои карты">${uIcon('layers')}</button>`;
       document.getElementById('uTop').innerHTML = desk
-        ? `${layersBtn}${legend}${asking && gameOn() && isReal() ? `<button type="button" data-seek="locate" class="u-fab u-glass u-ab${seek.follow !== false ? ' on' : ''}" style="top: 68px; right: 16px" aria-label="Карта за мной">${uIcon('locate')}</button>` : ''}`
+        ? `${layersBtn}${asking && gameOn() && isReal() ? `<button type="button" data-seek="locate" class="u-fab u-glass u-ab${seek.follow !== false ? ' on' : ''}" style="top: 68px; right: 16px" aria-label="Карта за мной">${uIcon('locate')}</button>` : ''}`
         : `${asking || over ? pillHtml() : ''}${layersBtn}${(asking || over) && !ui.sheet ? `<div class="u-chiprow">${chips}${conflictHtml()}</div>` : ''}`;
 
       // Кнопки пина (телефон): к себе / к месту прошлого вопроса и маршрут до пина (только вживую)

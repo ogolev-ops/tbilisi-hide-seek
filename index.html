@@ -4198,10 +4198,10 @@
     // [на экране, вживую]. Силу мотора сайт не задаёт. Слабую долгую вибрацию изображает soft: частые короткие толчки
     // с паузами, мотор не успевает раскрутиться. Чем длиннее пауза, тем слабее
     const soft = (ms, on = 10, off = 16) => Array(Math.max(1, Math.round((ms + off) / (on + off)))).fill([on, off]).flat().slice(0, -1);
-    const BUZZ = { answer: [soft(220), [200, 100, 200]], card: [soft(170, 9, 17), [120]], miss: [soft(110, 9, 17), [150]],
+    const BUZZ = { answer: [soft(220), [200, 100, 200]], card: [soft(170, 9, 17), [120]], miss: [[60, 50, 20], [150, 70, 50]],
       found: [[30, 70, 30, 70, 30, 70, 110, 80, 110], [200, 100, 200, 100, 600]],
       haze: Array(2).fill([80, 120, 80]), thermo: Array(2).fill([30, 40, 90]), max: Array(2).fill([1000]) };
-    // Проклятие: общее начало (два долгих толчка), пауза и свой хвост, по смыслу карты
+    // У каждого проклятия свой рисунок, по смыслу карты
     const CURSE_BUZZ = {
       troll: [150, 250, 150, 250, 150], // тяжёлые шаги
       door: [40, 80, 40, 80, 40], // тук-тук-тук
@@ -4225,14 +4225,13 @@
       sign: [200, 90, 40, 90, 40],
       stairs: [80, 170, 80, 170, 80, 170, 80] // ровные ступени
     };
-    const curseBuzz = (id) => [300, 150, 300, ...(CURSE_BUZZ[id] ? [320, ...CURSE_BUZZ[id]] : [])];
     const DICE_BUZZ = [12, 128, 10, 130, 10, 130, 25, 479, 20, 456];
     BUZZ.die = Array(2).fill([...DICE_BUZZ, 45]);
     BUZZ.dice = Array(2).fill([...DICE_BUZZ, 30, 120, 45]);
     function buzz(kind) {
       if (SIM || !navigator.vibrate) return;
       const live = ui.view === 'fx' ? lab.live : Boolean(seek.game && seek.game.real);
-      lab.sent = navigator.vibrate(CARDS[kind] ? curseBuzz(kind) : BUZZ[kind][live ? 1 : 0]);
+      lab.sent = navigator.vibrate(CURSE_BUZZ[kind] || BUZZ[kind][live ? 1 : 0]);
     }
     function move(el, frames, duration, easing = 'cubic-bezier(.2,.8,.3,1)') {
       if (!SIM && el && el.animate && !calmMQ.matches) el.animate(frames, { duration, easing });
@@ -4311,7 +4310,7 @@
           : name === 'Firefox' ? 'Firefox на Android вибрацию отключил. Откройте ссылку в Chrome.'
             : lab.sent === false ? 'Браузер отклонил вибрацию.'
               : lab.sent ? 'Браузер команду принял. Если тихо, скорее всего, её глушит телефон: проверьте режим без звука, «Не беспокоить», экономию заряда и виброотклик в настройках.' : 'Начните с сильной пробы: её трудно не почувствовать.';
-      const notes = [`<b>Браузер: ${name === 'inapp' ? 'встроенный в приложение' : name}.</b> ${vib}`, lab.curses ? 'Начало у всех проклятий общее, конец у каждого свой.' : '«Термометр» и «Дымка» бывают только вживую.',
+      const notes = [`<b>Браузер: ${name === 'inapp' ? 'встроенный в приложение' : name}.</b> ${vib}`, lab.curses ? 'У каждого проклятия своя вибрация.' : '«Термометр» и «Дымка» бывают только вживую.',
         calmMQ.matches ? 'В системе включено «Уменьшить движение», поэтому анимаций не будет.' : ''].filter(Boolean);
       return `<div class="u-row"><span class="u-h">Проверка отклика</span><button type="button" data-ui="more" class="u-sq" style="margin-left: auto" aria-label="Закрыть">${uIcon('close')}</button></div>
         <div class="u-seg" role="group" aria-label="Сила вибрации"><button type="button" data-ui="lablive" data-value="" class="${lab.live ? '' : 'on'}" aria-pressed="${!lab.live}">На экране</button><button type="button" data-ui="lablive" data-value="1" class="${lab.live ? 'on' : ''}" aria-pressed="${lab.live}">Вживую</button></div>

@@ -4,6 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hide + Seek Тбилиси</title>
+  <meta name="description" content="Бот спрятался в Тбилиси. Задавайте вопросы, сужайте карту и найдите его. Играть можно прямо в браузере." />
+  <!-- Превью ссылки в мессенджерах -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://ogolev-ops.github.io/tbilisi-hide-seek/" />
+  <meta property="og:title" content="Hide + Seek Тбилиси" />
+  <meta property="og:description" content="Бот спрятался в Тбилиси. Задавайте вопросы, сужайте карту и найдите его. Играть можно прямо в браузере." />
+  <meta property="og:image" content="https://ogolev-ops.github.io/tbilisi-hide-seek/preview.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Телебашня на Мтацминде на закате" />
+  <meta property="og:locale" content="ru_RU" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="favicon.svg?v=4" type="image/svg+xml" />
   <link rel="icon" href="favicon-32.png?v=4" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4" />
@@ -55,8 +67,7 @@
     body:not([data-role="seeker"]) .seeker-only { display: none !important; }
     body:not([data-role="sim"]) .sim-only { display: none !important; }
 
-    .leaflet-tooltip.quarter-label {
-      display: none;
+    .leaflet-tooltip.quarter-label, .leaflet-tooltip.metro-label {
       padding: 0;
       border: 0;
       background: transparent;
@@ -65,7 +76,10 @@
       font: 600 11px 'Inter', sans-serif;
       text-shadow: 0 0 3px #05070a, 0 0 3px #05070a, 0 1px 4px #05070a;
     }
-    .quarter-names .leaflet-tooltip.quarter-label { display: block; }
+    .leaflet-tooltip.metro-label { color: #fecaca; font-size: 10.5px; margin-left: 5px; }
+    .leaflet-tooltip.metro-label::before { display: none; }
+    /* Не поместилась рядом с более важной подписью (см. tidyLabels) */
+    .leaflet-tooltip.quarter-label.off, .leaflet-tooltip.metro-label.off { visibility: hidden; }
     .leaflet-tooltip.place-label { padding: 2px 6px; border: 0; background: #581c87; color: #ffffff; font: 600 11px 'Inter', sans-serif; }
     .leaflet-tooltip.place-label::before { display: none; }
     .my-pin { display: block; max-width: none; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.7)); cursor: grab; }
@@ -470,7 +484,7 @@
     </div>
     <div class="u-vbody"><div class="u-vinner">
       <div id="simPanel" class="space-y-4"></div>
-      <div id="uMore"></div>
+      <div id="uMore" style="display: flex; flex-direction: column; gap: 10px"></div>
       <div id="uRules"></div>
     </div></div>
   </div>
@@ -1965,7 +1979,24 @@
     [...new Map(METRO_STATIONS.map((st) => [st.name, st])).values()].forEach((st) => {
       L.circleMarker([st.lat, st.lng], { renderer: metroRenderer, pane: 'metro', radius: 3.5, weight: 1.5, color: '#0d1117', fillColor: '#f87171', fillOpacity: 1 })
         .bindPopup(`Метро «${escapeHtml(st.name.replace(/^М: /, ''))}»`).addTo(metroLayer);
+      L.tooltip([st.lat, st.lng], { permanent: true, direction: 'right', className: 'metro-label off', interactive: false, content: `М ${escapeHtml(st.name.replace(/^М: | \(1 и 2\)$/g, ''))}` }).addTo(metroLayer);
     });
+    // Подписи районов и метро: важные первыми, остальные только там, где не налезают. Метро — с зума 13
+    const METRO_NAMES_ZOOM = 13;
+    function tidyLabels() {
+      if (SIM) return;
+      const box = map.getContainer();
+      const zoom = map.getZoom();
+      const gap = zoom < 12 ? 9 : 3; // издалека реже, вблизи плотнее
+      const rect = (el) => { const b = el.getBoundingClientRect(); return [b.left - gap, b.top - gap / 2, b.right + gap, b.bottom + gap / 2]; };
+      const taken = [...box.querySelectorAll('.my-pin, .place-label')].map(rect);
+      const all = [...box.querySelectorAll('.quarter-label, .metro-label')].map((el) => ({ el, metro: el.classList.contains('metro-label'), n: Number((el.firstElementChild || {}).dataset?.n || 0), b: rect(el) }));
+      all.sort((x, y) => x.metro - y.metro || y.n - x.n).forEach(({ el, metro, b }) => {
+        const fits = !(metro && zoom < METRO_NAMES_ZOOM) && !taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
+        el.classList.toggle('off', !fits);
+        if (fits) taken.push(b);
+      });
+    }
     const pinMarker = L.marker([startPoint.lat, startPoint.lng], {
       draggable: true, autoPan: true, zIndexOffset: 2000, title: 'Ваш пин: отсюда задаются вопросы',
       icon: L.divIcon({
@@ -4068,6 +4099,7 @@
       renderReveal();
       updateWatch();
       drawMe();
+      tidyLabels();
       // Метка «Старт» стоит на Вокзальной; если партия началась с другой станции, прячем её, чтобы не путала
       const otherStart = Boolean(seek.game && seek.game.start && seek.game.start !== SCREEN_STARTS[0].name);
       if (otherStart === map.hasLayer(startMarker)) otherStart ? map.removeLayer(startMarker) : startMarker.addTo(map);
@@ -4112,7 +4144,7 @@
           if (part) L.geoJSON(part, { interactive: false, style: { color: '#2dd4bf', weight: 1, opacity: 0.4, fill: false } }).addTo(seekLayer);
           const pts = left.get(i);
           const mid = [0, 1].map((k) => pts.reduce((sum, p) => sum + p[k], 0) / pts.length);
-          L.tooltip(mid, { permanent: true, direction: 'center', className: 'quarter-label', interactive: false, content: escapeHtml(QUARTERS[i][0]) }).addTo(seekLayer);
+          L.tooltip(mid, { permanent: true, direction: 'center', className: 'quarter-label', interactive: false, content: `<span data-n="${pts.length}">${escapeHtml(QUARTERS[i][0])}</span>` }).addTo(seekLayer);
         });
       }
       const question = currentQuestion();
@@ -4855,12 +4887,21 @@
     }
     function moreHtml() {
       const row = (title, sub, inner) => `<div class="u-card tight" style="box-shadow: none"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 700">${title}</span><span class="u-sub" style="font-size: 12px">${sub}</span></div>${inner}</div>`;
+      const plain = (html) => html.replace(/class="w-full[^"]*"/g, 'class="u-btn"').replace(/<p class="[^"]*"/g, '<p class="u-note" style="margin: 0"');
+      const stack = (html) => `<div style="display: flex; flex-direction: column; gap: 8px">${html}</div>`;
+      const played = readHistory().length;
+      // Служебное и старые режимы свёрнуты: гостю по ссылке они не нужны
+      const open = ui.extra || Boolean(gamesToken());
       return [
         row('Правила', 'Коротко и полностью: вопросы, карты, проклятия', '<button type="button" data-ui="rules" class="u-btn">Открыть правила</button>'),
-        row('Прятки на остановке', 'Старый режим: прячущийся стоит на самой остановке', `<div class="u-grid2"><button type="button" data-seek="startreal" class="u-btn">Вживую</button><button type="button" data-seek="start" class="u-btn">${armedAction === 'start' ? 'Стереть ответы?' : 'На экране'}</button></div>`),
-        row('Прячется человек', 'Вы записываете ответы живого прячущегося, карта сама не отвечает', '<button type="button" data-seek="live" class="u-btn">Начать</button>'),
-        row('Телефон и пробная прогулка', 'GPS, экран, заряд; короткая партия рядом с вами', '<button type="button" data-seek="check" class="u-btn">Проверить телефон</button>'),
-        row('Записи партий', 'Скопировать для разбора или отправлять в закрытый репозиторий', `<div style="display: flex; flex-direction: column; gap: 8px">${historyButtons()}${gamesStatusHtml()}</div>`)
+        played ? row('Мои партии', 'Разбор и сравнение с ботами. Записи можно скопировать и прислать другу', stack(`<button type="button" data-ui="games" class="u-btn">Открыть партии</button>${plain(historyButtons())}`)) : '',
+        row('Игра вживую: проверка', 'GPS, экран, заряд и короткая пробная партия рядом с вами', '<button type="button" data-seek="check" class="u-btn">Проверить телефон</button>'),
+        gamesToken() ? '' : `<button type="button" data-ui="extra" class="u-link" style="align-self: center; min-height: 44px" aria-expanded="${open}">${open ? 'Скрыть дополнительное' : 'Дополнительно'}</button>`,
+        ...(open ? [
+          row('Прятки на остановке', 'Старый режим: прячущийся стоит на самой остановке', `<div class="u-grid2"><button type="button" data-seek="startreal" class="u-btn">Вживую</button><button type="button" data-seek="start" class="u-btn">${armedAction === 'start' ? 'Стереть ответы?' : 'На экране'}</button></div>`),
+          row('Прячется человек', 'Вы записываете ответы живого прячущегося, карта сама не отвечает', '<button type="button" data-seek="live" class="u-btn">Начать</button>'),
+          row('Отправка партий', 'В закрытый репозиторий, нужен ключ доступа', stack(plain(gamesStatusHtml())))
+        ] : [])
       ].join('');
     }
     function gamesListHtml() {
@@ -4992,7 +5033,7 @@
       switch (tutStep()) {
         case 1: return `Жёлтый пин — это вы, у метро «${escapeHtml(game.start || 'Вокзальная площадь')}». Бот прячется где-то в зелёной области. ${desk ? `Выберите слева ${plainNames() ? '«Ты близко ко мне?»' : '«Радар»'}, 3 км, и нажмите «Задать».` : 'Нажмите на жёлтую кнопку и задайте первый вопрос.'}`;
         case 2: return 'Бот ответил, и карта убрала места, где его быть не может. Искать надо там, где осталось зелёное.';
-        case 3: return `Теперь смените место: ${desk ? 'кликните по карте' : 'коснитесь карты'} там, где ещё зелено. Пин можно двигать сколько угодно. Дорога добавится к часам, только когда вы спросите.`;
+        case 3: return `Теперь смените место: ${desk ? 'кликните по карте' : 'коснитесь карты'} там, где ещё зелено. Красные точки — станции метро. Пин можно двигать сколько угодно: дорога добавится к часам, только когда вы спросите.`;
         case 4: return activeCurses().length
           ? `Бот сыграл проклятие, такое бывает. ${desk ? 'Справа написано' : 'Нажмите на фиолетовую плашку вверху, там написано'}, что делать. Потом задайте второй вопрос.`
           : game.log.some((e) => e.id === 'uturn') ? 'Бот сыграл «Разворот» и высадил вас по дороге. Вопрос не задан, спросите ещё раз.'
@@ -5221,6 +5262,11 @@
 
     // Кнопки интерфейса, которые не меняют игру
     function handleUi(action, value) {
+      if (action === 'extra') {
+        ui.extra = !ui.extra;
+        renderUI();
+        return;
+      }
       if (action === 'layers') {
         document.getElementById('layerSwitcher').classList.toggle('u-hide');
         return;
@@ -5572,9 +5618,7 @@
       seek.follow = false;
       setPin([lat, lng]);
     });
-    const showQuarterNames = () => map.getContainer().classList.toggle('quarter-names', map.getZoom() >= 12);
-    map.on('zoomend', showQuarterNames);
-    showQuarterNames();
+    map.on('zoomend', tidyLabels);
     map.on('popupopen popupclose', () => { popupChangedAt = performance.now(); });
     map.on('click', (e) => {
       // Нажатие, которое открыло или закрыло подсказку остановки, пин не двигает

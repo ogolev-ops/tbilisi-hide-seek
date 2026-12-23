@@ -2536,7 +2536,7 @@
       if (askReal()) {
         ui.picked = false;
         showToast(`Термометр: отъехали на ${fmtKm(d)}, вопрос отправлен. Ответ придёт ${answerWait()}`);
-        if (navigator.vibrate) navigator.vibrate(200);
+        buzz('thermo');
       }
       saveSeek();
       renderSeeker();
@@ -2555,7 +2555,7 @@
       dropCard('uturn');
       activeCurses().push({ id: 'uturn' });
       noteCard('uturn', 'Выйдите на следующей остановке. Дальше можно ехать любым другим рейсом. Значит, вы удалялись от прячущегося.');
-      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+      buzz('uturn');
       saveSeek();
       renderSeeker();
     }
@@ -3684,7 +3684,7 @@
 
     function renderReveal() {
       const box = document.getElementById('cardReveal');
-      const list = (cardsOn() && seek.game.reveal) || [];
+      const list = lab.reveal || (cardsOn() && seek.game.reveal) || [];
       const wasHidden = box.classList.contains('hidden');
       box.classList.toggle('hidden', !list.length);
       if (!list.length) return;
@@ -3709,6 +3709,11 @@
     }
 
     function closeReveal() {
+      if (lab.reveal) {
+        lab.reveal = null;
+        renderReveal();
+        return;
+      }
       if (!cardsOn()) return;
       seek.game.reveal = [];
       seek.game.revealAnswer = false;
@@ -3716,7 +3721,11 @@
       renderSeeker();
     }
     document.getElementById('cardReveal').addEventListener('click', (e) => { if (e.target.id === 'revealOk') closeReveal(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeReveal(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (lab.reveal) e.stopImmediatePropagation(); // Esc закрывает только карту, проверка остаётся
+      closeReveal();
+    });
 
     // Цены в минутах игрового времени
     const SEARCH_MIN = 10;
@@ -3970,7 +3979,7 @@
       syncClock();
       game.softTold = game.clock;
       saveSeek();
-      if (navigator.vibrate) navigator.vibrate([80, 120, 80]);
+      buzz('haze');
       showToast('Он где-то в этой дымке. Внутрь не заходите: обойдите её по краю, он выйдет к вам');
     }
 
@@ -4186,14 +4195,16 @@
     // Движения живут отдельно от разметки, поэтому перерисовка экрана их не сбивает
     const calmMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
     // На экране телефон в руке, вживую — в кармане: там вибрация длиннее. На iPhone сайты вибрировать не могут
-    const BUZZ = { answer: [[35], [200, 100, 200]], card: [[25], [120]], curse: [[60, 60, 60, 60, 130], [200, 80, 200, 80, 400]], miss: [[90], [150]], found: [[50, 60, 50, 60, 260], [200, 100, 200, 100, 600]] };
+    const BUZZ = { answer: [[35], [200, 100, 200]], card: [[25], [120]], curse: [[60, 60, 60, 60, 130], [200, 80, 200, 80, 400]], miss: [[90], [150]], found: [[50, 60, 50, 60, 260], [200, 100, 200, 100, 600]],
+      haze: Array(2).fill([80, 120, 80]), thermo: Array(2).fill([200]), uturn: Array(2).fill([300, 150, 300]) };
     // Кубики: дрожь в руке, удары о стол в такт отскокам на экране (dieHtml), последний самый сильный
     const DICE_BUZZ = [20, 120, 12, 128, 12, 128, 45, 459, 35, 441];
     BUZZ.die = Array(2).fill([...DICE_BUZZ, 110]);
     BUZZ.dice = Array(2).fill([...DICE_BUZZ, 60, 100, 110]);
     function buzz(kind) {
       if (SIM || !navigator.vibrate) return;
-      navigator.vibrate(BUZZ[kind][seek.game && seek.game.real ? 1 : 0]);
+      const live = ui.view === 'fx' ? lab.live : Boolean(seek.game && seek.game.real);
+      navigator.vibrate(BUZZ[kind][live ? 1 : 0]);
     }
     function move(el, frames, duration, easing = 'cubic-bezier(.2,.8,.3,1)') {
       if (!SIM && el && el.animate && !calmMQ.matches) el.animate(frames, { duration, easing });
@@ -4237,9 +4248,10 @@
     function leftCount() {
       const n = (ui.stops || []).length;
       const c = fx.count;
-      if (!c || c.to !== n) return n;
+      if (!c || (c.to !== n && !c.demo)) return n;
       if (!c.at) return c.from;
       const k = Math.min(1, (performance.now() - c.at) / FX_MS);
+      if (k === 1 && c.demo) return c.to;
       if (k === 1) {
         fx.count = null;
         return n;
@@ -4250,7 +4262,81 @@
       const n = leftCount();
       const all = fx.all || 0;
       if (what === 'pct') return `${all ? Math.round((n / all) * 100) : 0}%`;
-      return isZone() ? fmtKm2(zoneArea(n)) : `${Math.round(n)} ост.`;
+      return isZone() || (fx.count && fx.count.demo) ? fmtKm2(zoneArea(n)) : `${Math.round(n)} ост.`;
+    }
+
+    // ----- «Ещё → Проверка отклика»: те же движения и вибрация на живой карте. Партию не трогает
+    const lab = { live: false, reveal: null, shade: null, view: null };
+    const LAB = [['answer', 'Ответ'], ['card', 'Карта бота'], ['curse', 'Проклятие'], ['miss', 'Никого'], ['found', 'Находка'], ['die', '1 кубик'], ['dice', '2 кубика'], ['thermo', 'Термометр'], ['haze', 'Дымка'], ['uturn', 'Разворот']];
+    function labHtml() {
+      const btn = ([id, name]) => `<button type="button" data-ui="labplay" data-value="${id}" class="u-btn" style="padding: 0 4px">${name}</button>`;
+      const notes = ['«Термометр», «Дымка» и «Разворот» бывают только вживую, у них одна вибрация.', !navigator.vibrate ? 'Этот браузер вибрировать не умеет. Так на всех iPhone.' : 'Не чувствуете вибрацию? Проверьте, не выключена ли она в настройках телефона.',
+        calmMQ.matches ? 'В системе включено «Уменьшить движение», поэтому анимаций не будет.' : ''].filter(Boolean);
+      return `<div class="u-row"><span class="u-h">Проверка отклика</span><button type="button" data-ui="more" class="u-sq" style="margin-left: auto" aria-label="Закрыть">${uIcon('close')}</button></div>
+        <div class="u-seg" role="group" aria-label="Сила вибрации"><button type="button" data-ui="lablive" data-value="" class="${lab.live ? '' : 'on'}" aria-pressed="${!lab.live}">На экране</button><button type="button" data-ui="lablive" data-value="1" class="${lab.live ? 'on' : ''}" aria-pressed="${lab.live}">Вживую</button></div>
+        <div class="u-grid3" style="gap: 6px">${LAB.map(btn).join('')}</div>
+        <p class="u-note" style="margin: 0">${notes.join(' ')}</p>`;
+    }
+    function labStop() {
+      if (lab.shade) lab.shade.remove();
+      lab.shade = null;
+      lab.reveal = null;
+      if (fx.count && fx.count.demo) fx.count = null;
+      ui.answer = null;
+      clearTimeout(ui.answerTimer);
+    }
+    // Город — в видимую часть карты над панелью; при выходе карта встаёт как была
+    function labOpen() {
+      ui.view = 'fx';
+      renderUI();
+      const panel = document.querySelector('#uSheet .u-card, #uBottom .u-card');
+      lab.view = lab.view || [map.getCenter(), map.getZoom()];
+      map.fitBounds(L.latLngBounds(polygonCoords), { paddingTopLeft: [10, 20], paddingBottomRight: [10, (panel ? panel.offsetHeight : 0) + 30], animate: false });
+    }
+    function labClose() {
+      labStop();
+      renderReveal();
+      if (lab.view) map.setView(...lab.view, { animate: false });
+      lab.view = null;
+    }
+    // Точка посередине видимой части карты: панель закрывает низ
+    const labSpot = () => {
+      const size = map.getSize();
+      const panel = document.querySelector('#uSheet .u-card, #uBottom .u-card');
+      const free = panel ? Math.max(120, size.y - panel.offsetHeight) : size.y;
+      return map.containerPointToLatLng([size.x / 2, free * 0.55]);
+    };
+    function labPlay(kind) {
+      labStop();
+      renderReveal();
+      const spot = labSpot();
+      const at = [spot.lat, spot.lng];
+      if (kind === 'answer') {
+        const size = map.getSize();
+        const r = map.distance(spot, map.containerPointToLatLng(map.latLngToContainerPoint(spot).add([Math.min(size.x, size.y) * 0.16, 0])));
+        const shape = turf.buffer(turf.point([at[1], at[0]]), r / 1000, { units: 'kilometers' });
+        const n = isZone() && gameOn() ? (ui.stops || []).length : 60e6 / ZONE_STEP ** 2;
+        lab.shade = L.geoJSON(shape, { pane: 'fx', renderer: fxRenderer, interactive: false, style: { stroke: false, fillColor: '#05070a', fillOpacity: 0.68 } }).addTo(map);
+        fx.lost = { shape };
+        fx.count = { from: n, to: Math.round(n * 0.7), at: null, demo: true };
+        flashCard({ color: CAT_COLORS[0], title: 'Проба: радар', text: 'Нет, дальше', tone: '#fca5a5', tags: [['−30% · осталось ', 'rgba(45,212,191,0.12)', '#2dd4bf', true]] });
+        ui.answerTimer = setTimeout(() => { labStop(); renderUI(); }, 7000);
+        buzz('answer');
+      } else if (kind === 'card' || kind === 'curse') {
+        const id = kind === 'curse' ? 'fog' : 'veto';
+        lab.reveal = [{ id, text: CARDS[id].text }];
+        renderReveal();
+      } else if (kind === 'die' || kind === 'dice') {
+        const values = Array.from({ length: kind === 'die' ? 1 : 2 }, rollDie);
+        flashCard({ dice: { id: 'lab', values, at: Date.now() }, color: '#a78bfa', title: 'Проба: бросок', text: `Выпало ${values.join(' + ')}`, tone: '#6ee7b7' });
+        buzz(kind);
+      } else {
+        if (kind === 'miss') fxRing(at, '#ff8a65', 1);
+        if (kind === 'found') fxRing(at, '#ff4b2a', 3);
+        buzz(kind);
+      }
+      renderUI();
+      if (kind === 'answer') fxPlay();
     }
 
     function renderSeeker() {
@@ -4944,13 +5030,19 @@
         <div class="u-card tight" style="box-shadow: none">
           ${step(1, 'Поставьте пин.', 'Вы начинаете у станции метро. Пин на карте показывает, откуда будет задан вопрос.')}
           ${step(2, 'Задайте вопрос.', `Например: «Ты не дальше 2 км от меня?» На часы добавятся дорога до пина и ${ANSWER_MIN} минут на ответ. Бот не врёт.`)}
-          ${step(3, 'Смотрите на карту.', 'После ответа она сама убирает места, где его быть не может.')}
-          ${step(4, 'Ждите помех.', 'За каждый ответ бот берёт карты. Бонусы добавят ему время в конце, проклятия мешают вам прямо сейчас.')}
+          ${step(3, 'Смотрите на карту.', 'Зелёное — где бот ещё может быть. После ответа карта сама убирает лишнее.')}
+          ${step(4, 'Ждите помех.', 'За каждый ответ бот берёт карты. Бонусы добавят ему время в конце, проклятия мешают вам прямо сейчас. Некоторые закрывают вопросы, пока вы их не снимете: нажмите на фиолетовую плашку, там написано, что делать.')}
           ${step(5, 'Проверьте место.', `Когда область станет маленькой, поставьте пин и нажмите кнопку с лупой. Бот найден, если он в ${ZONE_FOUND} м от пина. Проверка стоит дорогу и ${searchMinZone} минуты.`)}
         </div>
         <p class="u-rp"><b>Итог:</b> время на часах плюс бонусы, которые остались у бота на руке. Чем меньше, тем лучше.</p>
+        <div class="u-card tight" style="box-shadow: none"><span class="u-rh">Где он прячется</span><ul class="u-rul">
+          <li>Внутри границы на карте, не дальше ${ZONE_RADIUS} м от остановки: метро, канатки или автобуса, который ходит часто.</li>
+          <li>На улице или у дорожки, не внутри здания.</li>
+          <li><b>Серая дымка на карте:</b> там его нет. Это промзоны, железная дорога, кладбища, школы и другие места, куда не пройти.</li>
+        </ul></div>
         <div class="u-card tight" style="box-shadow: none"><span class="u-rh">Полезно знать</span><ul class="u-rul">
           <li>Часы идут только от ваших действий. Думать и двигать пин можно сколько угодно.</li>
+          <li>Все расстояния считаются по прямой.</li>
           <li>Тот же вопрос второй раз даёт боту вдвое больше карт.</li>
           <li>Партия сохраняется в браузере, её можно закрыть и продолжить потом.</li>
           <li>«Задание дня» прячет бота в одном и том же месте для всех. Так удобно сравнить результат с другом.</li>
@@ -5069,6 +5161,7 @@
         ...(open ? [
           row('Прятки на остановке', 'Старый режим: прячущийся стоит на самой остановке', `<div class="u-grid2"><button type="button" data-seek="startreal" class="u-btn">Вживую</button><button type="button" data-seek="start" class="u-btn">${armedAction === 'start' ? 'Стереть ответы?' : 'На экране'}</button></div>`),
           row('Прячется человек', 'Вы записываете ответы живого прячущегося, карта сама не отвечает', '<button type="button" data-seek="live" class="u-btn">Начать</button>'),
+          row('Проверка отклика', 'Все анимации и вибрация по кнопкам. Партия не меняется', '<button type="button" data-ui="fx" class="u-btn">Открыть проверку</button>'),
           row('Отправка партий', 'В закрытый репозиторий, нужен ключ доступа', stack(plain(gamesStatusHtml())))
         ] : [])
       ].join('');
@@ -5402,9 +5495,15 @@
         document.getElementById('uRight').innerHTML = asking || over ? `${cursesHtml()}${logHtml(true)}` : gamesListHtml();
       }
 
+      if (ui.view === 'fx') {
+        document.getElementById('uTop').innerHTML = '';
+        document.getElementById('uBottom').innerHTML = desk ? `<div class="u-float" style="bottom: 20px"><div class="u-card">${labHtml()}</div></div>` : '';
+        sheetBox.classList.remove('mini');
+        sheetBox.innerHTML = desk ? '' : `<div class="u-card">${labHtml()}</div>`;
+      }
       document.getElementById('uAnswer').innerHTML = answerHtml();
       const view = document.getElementById('uView');
-      view.classList.toggle('u-hide', !ui.view);
+      view.classList.toggle('u-hide', !ui.view || ui.view === 'fx');
       if (ui.view === 'more') {
         document.getElementById('uViewTitle').textContent = 'Ещё';
         document.getElementById('uMore').innerHTML = moreHtml();
@@ -5430,6 +5529,22 @@
 
     // Кнопки интерфейса, которые не меняют игру
     function handleUi(action, value) {
+      if (action === 'fx') {
+        labOpen();
+        return;
+      }
+      if (action === 'labplay') {
+        labPlay(value);
+        return;
+      }
+      if (action === 'lablive') {
+        lab.live = Boolean(value);
+        renderUI();
+        return;
+      }
+      if (action === 'more' && ui.view === 'fx') {
+        labClose();
+      }
       if (action === 'extra') {
         ui.extra = !ui.extra;
         renderUI();
@@ -5754,6 +5869,10 @@
     document.addEventListener('keydown', (e) => {
       if (e.target.closest && e.target.closest('input, select, textarea')) return;
       if (e.key === 'Escape') {
+        if (ui.view === 'fx') {
+          handleUi('more');
+          return;
+        }
         if (ui.view) ui.view = null;
         else if (ui.answer) ui.answer = null;
         else ui.sheet = null;
@@ -5795,7 +5914,7 @@
     map.on('popupopen popupclose', () => { popupChangedAt = performance.now(); });
     map.on('click', (e) => {
       // Нажатие, которое открыло или закрыло подсказку остановки, пин не двигает
-      if (appRole !== 'seeker' || gameOver() || performance.now() - popupChangedAt < 100) return;
+      if (appRole !== 'seeker' || gameOver() || ui.view === 'fx' || performance.now() - popupChangedAt < 100) return;
       seek.follow = false;
       setPin([e.latlng.lat, e.latlng.lng]);
     });

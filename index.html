@@ -4254,11 +4254,14 @@
       logFinishedGame();
       saveSeek();
       renderSeeker();
-      const [, lat, lng, name] = secretStop();
-      map.setView([lat, lng], 14);
+      // Место — в той части карты, которую не закрывает карточка итога
+      const [, lat, lng] = secretStop();
+      const shift = map.getSize().y * (isDesk() ? 0.2 : 0.32);
+      map.setView(map.unproject(map.project([lat, lng], 14).add([0, shift]), 14), 14);
       ui.sheet = null;
+      ui.answer = null;
+      document.getElementById('toast').classList.replace('opacity-100', 'opacity-0');
       renderUI();
-      showToast(status === 'found' ? `Нашли! ${name}${seek.game.clock === null ? '' : `, ${fmtMin(seek.game.clock)}`}` : `Загадано было: ${name}`);
     }
 
     const SEEK_BTN = 'py-2.5 px-2 rounded-lg text-xs font-semibold border transition ';
@@ -4339,7 +4342,10 @@
     function openGroup() {
       if (ui.group !== null) return ui.group;
       const target = tutTarget();
-      return target === 'ask1' ? 0 : target === 'ask2' ? 3 : categoryOf(seek.draft.type);
+      const want = target === 'ask1' ? 0 : target === 'ask2' ? 3 : categoryOf(seek.draft.type);
+      // Группу, закрытую «Дырявой памятью», сами не раскрываем
+      const cards = cardsOn();
+      return gameOn() && cards && cards.memory && cards.off === want ? (want + 1) % CATEGORIES.length : want;
     }
     // Доска для новичка: пять вопросов обычными словами, раскрыт один
     function plainBoardHtml(cells) {
@@ -4700,12 +4706,13 @@
       const real = uiMode() === 'real';
       const d = daylightNote();
       const startLabel = armedAction === 'startzonescreen' ? 'Стереть ответы и начать?' : real ? 'Поехали' : 'Начать';
-      return `<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 22px; font-weight: 800">Hide + Seek Тбилиси</span>${real ? `<span style="font-size: 13px; color: ${d.warn ? '#fcd34d' : '#fde68a'}">☀ ${escapeHtml(d.text)}</span>` : `<span class="u-sub" style="font-size: 13px">${wantsTut() ? 'Первая партия — с подсказками' : 'Время на дорогу считает карта'}</span>`}</div>
+      return `<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 22px; font-weight: 800">Hide + Seek Тбилиси</span>${real ? `<span style="font-size: 13px; color: ${d.warn ? '#fcd34d' : '#fde68a'}">☀ ${escapeHtml(d.text)}</span>` : `<span class="u-sub" style="font-size: 13px">${wantsTut() ? 'Первая партия — с подсказками' : 'Время на дорогу считает игра'}</span>`}</div>
         <div class="u-seg" role="group" aria-label="Как играем"><button type="button" data-ui="mode" data-value="real" class="${real ? 'on' : ''}" aria-pressed="${real}">Вживую</button><button type="button" data-ui="mode" data-value="screen" class="${real ? '' : 'on'}" aria-pressed="${!real}">На экране</button></div>
-        <p class="u-txt">Бот прячется в 400 м от одной из остановок. Место выбирает сам: из трёх случайных чаще берёт то, где труднее найти. ${real ? 'В серых местах (промзоны, железная дорога) прятаться не советуем, но иногда он рискует и встаёт у края промзоны. Заходить туда не надо: рядом с ней телефон подскажет, а он выйдет к краю.' : 'В серых местах (промзоны, железная дорога, кладбища, школы) его нет.'} Найден, когда вы в 40 м.${real ? ' Ездите по городу, место берётся с GPS. Остановка — такая, куда отсюда можно доехать за 1 ч 15 мин.' : ' Вы стартуете с одной из станций метро.'}</p>
+        <p class="u-rp">${real ? 'Бот спрятался в Тбилиси, а ищете вы его в городе: ездите, задавайте вопросы и подойдите к нему на 40 м. Место берётся с GPS.' : 'Бот спрятался в Тбилиси. Задавайте вопросы и найдите его как можно быстрее.'}</p>
+        ${real ? '<p class="u-note">В промзоны и на железную дорогу заходить не надо. Если бот окажется у края, телефон подскажет, а он сам выйдет к вам.</p>' : ''}
         <button type="button" data-seek="${real ? 'startzone' : 'startzonescreen'}" class="u-big u-accb">${startLabel}</button>
         <div class="u-grid3"><button type="button" data-seek="${real ? 'dailyreal' : 'dailyscreen'}" class="u-btn">Задание дня</button><button type="button" data-ui="rules" class="u-btn">Правила</button><button type="button" data-ui="more" class="u-btn">Ещё</button></div>
-        <div class="u-links">${real ? '<button type="button" data-seek="check" class="u-link">Проверить телефон</button>' : '<span></span>'}<button type="button" data-ui="games" class="u-link">Партии и разбор</button></div>`;
+        <div class="u-links">${real ? '<button type="button" data-seek="check" class="u-link">Проверить телефон</button>' : '<span></span>'}${readHistory().length ? '<button type="button" data-ui="games" class="u-link">Партии и разбор</button>' : ''}</div>`;
     }
     // ----- Правила: коротко и полностью. Числа, вопросы и карты берутся из самих правил игры, чтобы текст не отставал
     const rulesLink = () => `${location.origin}${location.pathname}#rules`;
@@ -4866,29 +4873,64 @@
     }
 
     // ----- Конец партии
+    // Где он был, по-русски: квартал и ближайшее метро. Название остановки (по-грузински) — мелко, для карты
+    function hideoutText() {
+      const [, lat, lng] = secretStop();
+      const at = quarterAt([lat, lng]);
+      const m = nearestMetro([lat, lng]);
+      const metro = `${fmtKm(planar([lat, lng], [m.lat, m.lng]))} от метро «${m.name.replace('М: ', '')}»`;
+      return at < 0 ? metro : `${QUARTERS[at][0]}, ${metro}`;
+    }
+    const totalMinutes = (g) => (g.clock === null ? null : g.clock + (g.bonus || 0));
+    // Итог для друга. Место не называем: «Задание дня» у всех одно
+    function shareText() {
+      const g = seek.game;
+      const kind = g.daily ? `«Задание дня» ${g.daily.slice(8)}.${g.daily.slice(5, 7)}` : g.real ? 'партия вживую' : 'партия на экране';
+      const invite = !g.daily ? 'Попробуешь быстрее?'
+        : g.daily === todayTbilisi() ? 'Попробуешь быстрее? Сегодня бот спрятан там же, открой «Задание дня».' : 'Попробуешь сегодняшнее?';
+      return `Hide + Seek Тбилиси, ${kind}\nБот найден за ${fmtMin(totalMinutes(g))}, вопросов: ${seek.questions.length}\n${invite}`;
+    }
+    async function shareResult() {
+      const text = shareText();
+      const url = `${location.origin}${location.pathname}`;
+      if (navigator.share && !isDesk()) {
+        try {
+          await navigator.share({ text, url });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      copyTextToClipboard(`${text}\n${url}`, 'Результат скопирован, вставьте его в чат');
+    }
     function endHtml() {
       const g = seek.game;
       const found = g.status === 'found';
-      const name = secretStop()[3];
-      const res = (label, val, col) => `<div class="u-li"><span class="u-lt">${label}</span><b style="color: ${col}">${val}</b></div>`;
       const rec = readHistory().slice(-1)[0];
       const saved = rec && simSaved()[rec.id];
       const smart = saved && simSummary(saved.smart || []);
       const twin = saved && simSummary(saved.twin || []);
-      const total = g.clock === null ? null : g.clock + (g.bonus || 0);
+      const total = totalMinutes(g);
       const verdict = (label, bot) => {
         if (!bot || total === null) return '';
         const diff = Math.round(bot.total - total);
         return `<div class="u-stat"><span>${label}</span><b style="font-size: 15px; color: ${Math.abs(diff) < 5 ? '#e6edf3' : diff > 0 ? '#6ee7b7' : '#fca5a5'}">${Math.abs(diff) < 5 ? 'вровень' : diff > 0 ? `вы лучше на ${fmtMin(diff)}` : `хуже на ${fmtMin(-diff)}`}</b></div>`;
       };
-      const bots = smart || twin ? `<div class="u-grid2">${verdict('Двойник', twin)}${verdict('Умный бот', smart)}</div>` : '';
-      return `<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 26px; font-weight: 800; color: ${found ? '#6ee7b7' : '#fcd34d'}">${found ? 'Нашли!' : 'Вы сдались'}</span><span class="u-sub" style="font-size: 13px">Загадано: ${escapeHtml(name)}</span></div>
-        <div class="u-list">${g.clock === null ? '' : res('Время ищущих', fmtMin(g.clock), '#fbbf24')}${g.cards ? res('Бонусы с его руки', `+${fmtMin(g.bonus || 0)}`, '#93c5fd') : ''}${total !== null && g.cards ? res('Итог прячущегося', fmtMin(total), '#e6edf3') : ''}${res('Вопросов', String(seek.questions.length), '#e6edf3')}</div>
+      const bots = found && (smart || twin) ? `<div class="u-grid2">${verdict('Двойник', twin)}${verdict('Умный бот', smart)}</div>` : '';
+      const score = found && total !== null
+        ? `<div class="u-stat" style="padding: 12px 14px"><span style="font-size: 12px">Ваш результат${g.daily ? ' · Задание дня' : ''}</span><b style="font-size: 30px; line-height: 1.2">${fmtMin(total)}</b><span style="font-size: 12px">${g.cards ? `${fmtMin(g.clock)} на часах и ${fmtMin(g.bonus || 0)} бонусов бота` : 'на часах'} · вопросов: ${seek.questions.length}</span></div>`
+        : `<p class="u-rp">${g.clock === null ? '' : `На часах ${fmtMin(g.clock)}, `}вопросов: ${seek.questions.length}.</p>`;
+      const sync = gamesToken() ? (() => {
+        const left = unsentGames();
+        return `<p class="u-note" style="margin: 0">${escapeHtml(gamesSync.error ? `Партии не отправляются: ${gamesSync.error}.` : gamesSync.busy ? 'Отправляю партию…' : left ? `Ждут отправки: ${left}.` : 'Партия отправлена в закрытый репозиторий.')}${left && !gamesSync.busy ? ' <button type="button" data-seek="gamessync" class="u-link" style="padding: 0">Отправить сейчас</button>' : ''}</p>`;
+      })() : '';
+      return `<div style="display: flex; flex-direction: column; gap: 3px"><span style="font-size: 26px; font-weight: 800; color: ${found ? '#6ee7b7' : '#fcd34d'}">${found ? (g.spotted ? 'Вы заметили бота!' : 'Бот найден!') : 'Бот не найден'}</span><span style="font-size: 14px; line-height: 1.4">Он прятался здесь: ${escapeHtml(hideoutText())}</span><span class="u-sub">${escapeHtml(secretStop()[3])}</span></div>
+        ${score}
         ${bots}
-        <div class="u-grid2"><button type="button" data-ui="games" ${rec ? `data-value="${escapeHtml(rec.id)}"` : ''} class="u-btn">${saved ? 'Разбор партии' : 'Сравнить с ботами'}</button><button type="button" data-seek="record" class="u-btn">Запись партии</button></div>
-        ${gamesStatusHtml()}
-        <button type="button" data-seek="reset" class="u-big u-accb">${armedAction === 'reset' ? 'Точно? Партия сохранена в «Партиях»' : 'Новая партия'}</button>
-        <button type="button" data-ui="summary" class="u-link u-phone" style="align-self: center">Все ответы</button>`;
+        ${found && total !== null ? `<button type="button" data-ui="share" class="u-big u-amber">Поделиться результатом</button>` : ''}
+        <div class="u-grid2"><button type="button" data-seek="reset" class="u-btn" style="font-weight: 700">${armedAction === 'reset' ? 'Точно начать новую?' : 'Новая партия'}</button><button type="button" data-ui="games" ${rec ? `data-value="${escapeHtml(rec.id)}"` : ''} class="u-btn">${saved ? 'Разбор партии' : 'Сравнить с ботами'}</button></div>
+        ${sync}
+        <div class="u-links"><button type="button" data-seek="record" class="u-link">Запись партии</button><button type="button" data-ui="summary" class="u-link u-phone">Все ответы</button></div>`;
     }
 
     // ----- Обучение: настоящая первая партия на экране с подсказками по ходу. Шаг хранится в партии (game.tut),
@@ -5103,6 +5145,10 @@
       else if (action === 'dice') storageSet('hs_dice', value);
       else if (action === 'more') ui.view = 'more';
       else if (action === 'tutskip') endTut();
+      else if (action === 'share') {
+        shareResult();
+        return;
+      }
       else if (action === 'tutnext') {
         if (tutStep() === TUT_STEPS) endTut();
         else if (tutStep()) {

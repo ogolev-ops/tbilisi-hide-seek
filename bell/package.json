@@ -1,5 +1,5 @@
 {
-  "name": "hide-and-seek",
+  "name": "tbilisi-hide-seek",
   "private": true,
   "type": "module",
   "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy" },

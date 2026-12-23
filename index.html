@@ -3700,12 +3700,12 @@
       if (!wasHidden) return;
       document.getElementById('revealOk').focus();
       // Проклятие падает с наклоном и вздрагивает, обычная карта просто выезжает
-      const curse = list.some(({ id }) => CARDS[id].curse);
+      const curse = list.find(({ id }) => CARDS[id].curse);
       move(box, [{ opacity: 0 }, { opacity: 1 }], 160, 'linear');
       move(box.firstElementChild, curse
         ? [{ transform: 'translateY(-40px) rotate(-5deg) scale(1.06)' }, { transform: 'rotate(2deg)', offset: 0.5 }, { transform: 'rotate(-1deg)', offset: 0.75 }, { transform: 'none' }]
         : [{ transform: 'translateY(28px)' }, { transform: 'none' }], curse ? 420 : 240);
-      buzz(curse ? 'curse' : 'card');
+      buzz(curse ? curse.id : 'card');
     }
 
     function closeReveal() {
@@ -4195,17 +4195,44 @@
     // Движения живут отдельно от разметки, поэтому перерисовка экрана их не сбивает
     const calmMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
     // На экране телефон в руке, вживую — в кармане: там вибрация длиннее. На iPhone сайты вибрировать не могут
-    const BUZZ = { answer: [[25], [200, 100, 200]], card: [[20], [120]], curse: [[30, 70, 30, 70, 60], [200, 80, 200, 80, 400]], miss: [[45], [150]], found: [[30, 70, 30, 70, 110], [200, 100, 200, 100, 600]],
-      haze: Array(2).fill([80, 120, 80]), thermo: Array(2).fill([200]), max: Array(2).fill([1000]), uturn: Array(2).fill([300, 150, 300]) };
-    // Кубики: дрожь в руке, удары о стол в такт отскокам на экране (dieHtml), последний самый сильный
-    // Сила вибрации сайту недоступна, только длительность: чем короче, тем мягче
+    // [на экране, вживую]. Силу мотора сайт не задаёт. Слабую долгую вибрацию изображает soft: частые короткие толчки
+    // с паузами, мотор не успевает раскрутиться. Чем длиннее пауза, тем слабее
+    const soft = (ms, on = 10, off = 16) => Array(Math.max(1, Math.round((ms + off) / (on + off)))).fill([on, off]).flat().slice(0, -1);
+    const BUZZ = { answer: [soft(220), [200, 100, 200]], card: [soft(170, 9, 17), [120]], miss: [soft(110, 9, 17), [150]],
+      found: [[30, 70, 30, 70, 30, 70, 110, 80, 110], [200, 100, 200, 100, 600]],
+      haze: Array(2).fill([80, 120, 80]), thermo: Array(2).fill([30, 40, 90]), max: Array(2).fill([1000]) };
+    // Проклятие: общее начало (два долгих толчка), пауза и свой хвост, по смыслу карты
+    const CURSE_BUZZ = {
+      troll: [150, 250, 150, 250, 150], // тяжёлые шаги
+      door: [40, 80, 40, 80, 40], // тук-тук-тук
+      uturn: [30, 60, 80, 60, 160, 60, 80, 60, 30], // нарастает и возвращается
+      agent: [50, 80, 50, 180, 50, 340, 50], // шаги уходят всё дальше
+      hangman: [35, 130, 35, 130, 35, 130, 35, 130, 35], // пять букв
+      tumble: [90, 60, 70, 60, 50, 60, 30, 60, 20], // кубик затихает
+      memory: [160, 240, 50, 240, 160], // провал посередине
+      brain: [260, 50, 130, 50, 50], // выжимают досуха
+      urban: [40, 90, 220, 90, 40],
+      metro: [35, 70, 70, 260, 35, 70, 70, 260, 35, 70, 70], // стук колёс
+      nometro: [35, 70, 70, 200, 400], // стук колёс и стоп
+      chalice: [...soft(350), 40, 200], // наливается и переливается
+      uphill: [30, 90, 60, 90, 110, 90, 200], // всё выше
+      fog: soft(900, 9, 17), // долгая слабая дрожь
+      car: [...soft(300), 26, 350], // мотор завёлся
+      bird: Array(8).fill([15, 40]).flat().slice(0, -1), // трель
+      cairn: [60, 240, 60, 170, 60, 110, 60, 60, 60], // камни всё чаще
+      lemon: [40, 60, 300],
+      egg: [...soft(400), 200, 25], // тихо, и треснуло
+      sign: [200, 90, 40, 90, 40],
+      stairs: [80, 170, 80, 170, 80, 170, 80] // ровные ступени
+    };
+    const curseBuzz = (id) => [300, 150, 300, ...(CURSE_BUZZ[id] ? [320, ...CURSE_BUZZ[id]] : [])];
     const DICE_BUZZ = [12, 128, 10, 130, 10, 130, 25, 479, 20, 456];
     BUZZ.die = Array(2).fill([...DICE_BUZZ, 45]);
     BUZZ.dice = Array(2).fill([...DICE_BUZZ, 30, 120, 45]);
     function buzz(kind) {
       if (SIM || !navigator.vibrate) return;
       const live = ui.view === 'fx' ? lab.live : Boolean(seek.game && seek.game.real);
-      lab.sent = navigator.vibrate(BUZZ[kind][live ? 1 : 0]);
+      lab.sent = navigator.vibrate(CARDS[kind] ? curseBuzz(kind) : BUZZ[kind][live ? 1 : 0]);
     }
     function move(el, frames, duration, easing = 'cubic-bezier(.2,.8,.3,1)') {
       if (!SIM && el && el.animate && !calmMQ.matches) el.animate(frames, { duration, easing });
@@ -4267,27 +4294,29 @@
     }
 
     // ----- «Ещё → Проверка отклика»: те же движения и вибрация на живой карте. Партию не трогает
-    const lab = { live: false, reveal: null, shade: null, view: null, sent: null };
+    const lab = { live: false, reveal: null, shade: null, view: null, sent: null, curses: false };
     // Что за браузер: от него зависит, дойдёт ли вибрация
     function browserName() {
       const ua = navigator.userAgent;
       return /; wv\)|Telegram|Instagram|FBAN|FBAV/.test(ua) ? 'inapp' : /Firefox/.test(ua) ? 'Firefox' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /YaBrowser/.test(ua) ? 'Яндекс Браузер' : /OPR\//.test(ua) ? 'Opera' : /EdgA?\//.test(ua) ? 'Edge' : /Chrome/.test(ua) ? 'Chrome' : 'другой';
     }
-    const LAB = [['answer', 'Ответ'], ['card', 'Карта бота'], ['curse', 'Проклятие'], ['miss', 'Никого'], ['found', 'Находка'], ['die', '1 кубик'], ['dice', '2 кубика'], ['thermo', 'Термометр'], ['haze', 'Дымка'], ['uturn', 'Разворот']];
+    const LAB = [['answer', 'Ответ'], ['card', 'Карта бота'], ['curse', 'Проклятие'], ['miss', 'Никого'], ['found', 'Находка'], ['die', '1 кубик'], ['dice', '2 кубика'], ['thermo', 'Термометр'], ['haze', 'Дымка']];
     function labHtml() {
       const btn = ([id, name]) => `<button type="button" data-ui="labplay" data-value="${id}" class="u-btn" style="padding: 0 4px">${name}</button>`;
+      // «На экране» только те проклятия, что там бывают; нажатие даёт одну вибрацию, без карточки
+      const curses = Object.entries(CARDS).filter(([id, c]) => c.curse && (lab.live ? c.real : c.n && id !== 'uturn')).map(([id, c]) => `<button type="button" data-ui="labplay" data-value="${id}" class="u-btn" style="padding: 0 4px; min-height: 40px; font-size: 12px; line-height: 1.15">${c.name}</button>`);
       const name = browserName();
       const vib = !navigator.vibrate ? (/iPhone|iPad/.test(navigator.userAgent) ? 'На iPhone и iPad сайты вибрировать не могут.' : 'Этот браузер вибрировать не умеет. Откройте ссылку в Chrome.')
         : name === 'inapp' ? 'Страница открыта внутри приложения, там вибрация может не работать. Откройте ссылку в Chrome.'
           : name === 'Firefox' ? 'Firefox на Android вибрацию отключил. Откройте ссылку в Chrome.'
             : lab.sent === false ? 'Браузер отклонил вибрацию.'
               : lab.sent ? 'Браузер команду принял. Если тихо, скорее всего, её глушит телефон: проверьте режим без звука, «Не беспокоить», экономию заряда и виброотклик в настройках.' : 'Начните с сильной пробы: её трудно не почувствовать.';
-      const notes = [`<b>Браузер: ${name === 'inapp' ? 'встроенный в приложение' : name}.</b> ${vib}`, '«Термометр», «Дымка» и «Разворот» бывают только вживую, у них одна вибрация.',
+      const notes = [`<b>Браузер: ${name === 'inapp' ? 'встроенный в приложение' : name}.</b> ${vib}`, lab.curses ? 'Начало у всех проклятий общее, конец у каждого свой.' : '«Термометр» и «Дымка» бывают только вживую.',
         calmMQ.matches ? 'В системе включено «Уменьшить движение», поэтому анимаций не будет.' : ''].filter(Boolean);
       return `<div class="u-row"><span class="u-h">Проверка отклика</span><button type="button" data-ui="more" class="u-sq" style="margin-left: auto" aria-label="Закрыть">${uIcon('close')}</button></div>
         <div class="u-seg" role="group" aria-label="Сила вибрации"><button type="button" data-ui="lablive" data-value="" class="${lab.live ? '' : 'on'}" aria-pressed="${!lab.live}">На экране</button><button type="button" data-ui="lablive" data-value="1" class="${lab.live ? 'on' : ''}" aria-pressed="${lab.live}">Вживую</button></div>
-        <button type="button" data-ui="labplay" data-value="max" class="u-btn">Сильная проба: 1 секунда</button>
-        <div class="u-grid3" style="gap: 6px">${LAB.map(btn).join('')}</div>
+        <div class="u-grid2" style="gap: 6px"><button type="button" data-ui="labcurses" class="u-btn" style="padding: 0 4px">${lab.curses ? 'Все отклики' : 'Все проклятия'}</button><button type="button" data-ui="labplay" data-value="max" class="u-btn" style="padding: 0 4px">Сильная проба</button></div>
+        <div class="u-grid3" style="gap: 6px">${lab.curses ? curses.join('') : LAB.map(btn).join('')}</div>
         <p class="u-note" style="margin: 0">${notes.join(' ')}</p>`;
     }
     function labStop() {
@@ -5550,9 +5579,15 @@
         labPlay(value);
         return;
       }
+      if (action === 'labcurses') {
+        lab.curses = !lab.curses;
+        labStop();
+        labOpen();
+        return;
+      }
       if (action === 'lablive') {
         lab.live = Boolean(value);
-        renderUI();
+        labOpen();
         return;
       }
       if (action === 'more' && ui.view === 'fx') {

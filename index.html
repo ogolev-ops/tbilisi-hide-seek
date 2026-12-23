@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hide + Seek Тбилиси</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
 
   <!-- Шрифт Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -367,6 +370,15 @@
     .u-pg .u-tiles { padding: 3px 10px 11px; }
     .u-tut { position: absolute; z-index: 1002; left: 12px; right: 12px; bottom: calc(var(--u-attr, 0px) + 104px + env(safe-area-inset-bottom)); border-radius: 18px; border-color: rgba(251,191,36,0.45); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
     .u-tut .u-minibtn { align-self: flex-end; justify-content: center; }
+    .u-tut.slim { flex-direction: row; align-items: center; padding: 8px 8px 8px 14px; }
+    .u-tutbar { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; color: var(--u-txt); text-align: left; font-family: inherit; display: flex; flex-direction: column; justify-content: center; gap: 1px; cursor: pointer; }
+    .u-tutbar b { font-size: 14px; }
+    .u-tutbar span { font-size: 12px; color: var(--u-muted); }
+    .u-tut.slim .u-minibtn { align-self: center; }
+    .u-tutsteps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .u-tutsteps span { border-top: 3px solid rgba(255,255,255,0.12); padding-top: 5px; font-size: 12px; font-weight: 600; color: var(--u-muted); }
+    .u-tutsteps .was { border-color: var(--u-teal); }
+    .u-tutsteps .now { border-color: var(--u-amber); color: var(--u-amber); }
     .u-tutline { margin: 0; padding: 9px 12px; border-radius: 12px; background: rgba(251,191,36,0.12); color: #fde68a; font-size: 14px; line-height: 1.4; }
     body[data-tut^="ask"] .u-askfab, body[data-tut="ask1"] .u-tile[data-value="radar|r|3000"], body[data-tut="ask2"] .u-tile[data-value^="compass|"], body[data-tut="search"] .u-searchfab, body[data-tut="search"] .u-left [data-ui="search"], body[data-tut="curse"] .u-cursechip { animation: uTut 1.6s ease-out infinite; }
     @keyframes uTut { 0% { box-shadow: 0 0 0 0 rgba(251,191,36,0.75); } 80%, 100% { box-shadow: 0 0 0 14px rgba(251,191,36,0); } }
@@ -3267,7 +3279,6 @@
       if (spottedOnWay(from, seek.pin, !transit)) {
         game.spotted = true;
         finishGame('found');
-        showToast('Заметили его по дороге!');
         return false;
       }
       return true;
@@ -4251,6 +4262,10 @@
       seek.game.status = status;
       if (seek.game.cards) seek.game.bonus = bonusMinutes(seek.game.cards.hand) + (seek.game.extra || 0);
       if (SIM) return;
+      if (seek.game.tut) {
+        endTut();
+        seek.game.tutDone = true;
+      }
       logFinishedGame();
       saveSeek();
       renderSeeker();
@@ -4882,27 +4897,6 @@
       return at < 0 ? metro : `${QUARTERS[at][0]}, ${metro}`;
     }
     const totalMinutes = (g) => (g.clock === null ? null : g.clock + (g.bonus || 0));
-    // Итог для друга. Место не называем: «Задание дня» у всех одно
-    function shareText() {
-      const g = seek.game;
-      const kind = g.daily ? `«Задание дня» ${g.daily.slice(8)}.${g.daily.slice(5, 7)}` : g.real ? 'партия вживую' : 'партия на экране';
-      const invite = !g.daily ? 'Попробуешь быстрее?'
-        : g.daily === todayTbilisi() ? 'Попробуешь быстрее? Сегодня бот спрятан там же, открой «Задание дня».' : 'Попробуешь сегодняшнее?';
-      return `Hide + Seek Тбилиси, ${kind}\nБот найден за ${fmtMin(totalMinutes(g))}, вопросов: ${seek.questions.length}\n${invite}`;
-    }
-    async function shareResult() {
-      const text = shareText();
-      const url = `${location.origin}${location.pathname}`;
-      if (navigator.share && !isDesk()) {
-        try {
-          await navigator.share({ text, url });
-          return;
-        } catch (err) {
-          if (err && err.name === 'AbortError') return;
-        }
-      }
-      copyTextToClipboard(`${text}\n${url}`, 'Результат скопирован, вставьте его в чат');
-    }
     function endHtml() {
       const g = seek.game;
       const found = g.status === 'found';
@@ -4927,15 +4921,33 @@
       return `<div style="display: flex; flex-direction: column; gap: 3px"><span style="font-size: 26px; font-weight: 800; color: ${found ? '#6ee7b7' : '#fcd34d'}">${found ? (g.spotted ? 'Вы заметили бота!' : 'Бот найден!') : 'Бот не найден'}</span><span style="font-size: 14px; line-height: 1.4">Он прятался здесь: ${escapeHtml(hideoutText())}</span><span class="u-sub">${escapeHtml(secretStop()[3])}</span></div>
         ${score}
         ${bots}
-        ${found && total !== null ? `<button type="button" data-ui="share" class="u-big u-amber">Поделиться результатом</button>` : ''}
-        <div class="u-grid2"><button type="button" data-seek="reset" class="u-btn" style="font-weight: 700">${armedAction === 'reset' ? 'Точно начать новую?' : 'Новая партия'}</button><button type="button" data-ui="games" ${rec ? `data-value="${escapeHtml(rec.id)}"` : ''} class="u-btn">${saved ? 'Разбор партии' : 'Сравнить с ботами'}</button></div>
+        ${g.tutDone ? '<p class="u-tutline">Обучение пройдено. Следующая партия будет без подсказок.</p>' : ''}
+        <button type="button" data-seek="reset" class="u-big u-accb">${armedAction === 'reset' ? 'Точно начать новую?' : 'Новая партия'}</button>
+        <button type="button" data-ui="games" ${rec ? `data-value="${escapeHtml(rec.id)}"` : ''} class="u-btn">${saved ? 'Разбор партии' : 'Сравнить с ботами'}</button>
         ${sync}
         <div class="u-links"><button type="button" data-seek="record" class="u-link">Запись партии</button><button type="button" data-ui="summary" class="u-link u-phone">Все ответы</button></div>`;
     }
 
     // ----- Обучение: настоящая первая партия на экране с подсказками по ходу. Шаг хранится в партии (game.tut),
     // «уже видел» — на устройстве (hs_tut). Правил и случайностей партии не меняет
-    const TUT_STEPS = 6;
+    // После 5 шагов подсказки не кончаются: до конца партии ведут по этапам «город → район → поиск»
+    const TUT_STEPS = 5;
+    const TUT_GUIDE = 6;
+    const TUT_STAGES = ['Город', 'Район', 'Поиск'];
+    // Этап по тому, сколько осталось: больше 8 км², больше 0,6 км², меньше; 3 — остались считаные места
+    function tutStage() {
+      const n = (ui.stops || []).length;
+      const km = zoneArea(n);
+      return km > 8 ? 0 : km > 0.6 ? 1 : n > 10 ? 2 : 3;
+    }
+    // Карта — на то, что осталось. Снизу место под карточку
+    function fitRemaining(withPin) {
+      const pts = (ui.stops || []).map((x) => [x[1], x[2]]);
+      if (withPin) pts.push(seek.pin);
+      if (!pts.length) return;
+      const low = isDesk() ? 230 : Math.min(withPin ? 430 : 270, map.getSize().y * 0.5);
+      map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [24, 76], paddingBottomRight: [24, low], maxZoom: 16 });
+    }
     const wantsTut = () => storageGet('hs_tut') === 'again' || (!storageGet('hs_tut') && !readHistory().length);
     const tutStep = () => (gameOn() && !isReal() && seek.game.tut) || 0;
     function tutSync() {
@@ -4947,6 +4959,19 @@
       if (next === 1 && asked) next = 2;
       if (next === 3 && planar(game.at, seek.pin) > 300) next = 4;
       if (next > 1 && next < 5 && asked > 1) next = 5;
+      if (step === TUT_GUIDE) {
+        const stage = tutStage();
+        const count = asked + game.searches.length;
+        if (game.tutStage !== stage) {
+          // Новый этап: подсказка раскрыта
+          Object.assign(game, { tutStage: stage, tutCount: count, tutOpen: true });
+        } else if (game.tutCount !== count) Object.assign(game, { tutCount: count, tutOpen: false });
+        else return;
+        // Карта сама держит в кадре то, что осталось
+        setTimeout(() => { if (tutStep() === TUT_GUIDE) fitRemaining(false); }, 0);
+        saveSeek();
+        return;
+      }
       if (next === step) return;
       game.tut = next;
       saveSeek();
@@ -4960,7 +4985,7 @@
     function tutTarget() {
       const step = tutStep();
       if (step === 4 && activeCurses().length) return 'curse';
-      return { 1: 'ask1', 4: 'ask2', 6: 'search' }[step] || '';
+      return { 1: 'ask1', 4: 'ask2' }[step] || (step === TUT_GUIDE && !curseBlocked() && tutStage() === 3 ? 'search' : '');
     }
     function tutText(desk) {
       const { game } = seek;
@@ -4973,20 +4998,95 @@
           : game.log.some((e) => e.id === 'uturn') ? 'Бот сыграл «Разворот» и высадил вас по дороге. Вопрос не задан, спросите ещё раз.'
           : `Спросите отсюда что-нибудь другое. Например, севернее бот или южнее. ${plainNames() ? 'Это в группе «Кто выше, ближе, севернее?».' : 'Это «Сторона» в «Сравнениях».'}`;
         case 5: return `${(seek.questions[seek.questions.length - 1] || {}).v === null ? 'Бот не ответил: он потратил карту. ' : ''}За каждый ответ бот берёт карты. Бонусы добавят ему время в конце партии. Проклятия мешают вам сразу, в них всегда написано, что делать.`;
-        case 6: return `Спрашивайте, пока зелёная область не станет маленькой. Потом поставьте в неё пин и ${desk ? 'нажмите «Он здесь?» слева' : 'нажмите лупу'}. Бот найден, если он в ${ZONE_FOUND} м от пина.`;
+        case TUT_GUIDE: {
+          if (curseBlocked()) return `Сначала снимите проклятие. ${desk ? 'Справа' : 'Нажмите на фиолетовую плашку вверху: там'} написано, что делать.`;
+          return [
+            'Хороший вопрос делит зелёную область примерно пополам. Ставьте пин ближе к её середине и сравнивайте вопросы: перед «Задать» видно, сколько останется при каждом ответе.',
+            'Осталась часть города. Переезжайте туда. Вблизи полезнее «Радар» на 1–2 км и вопрос, кто севернее или восточнее. С каждым ответом берите расстояние меньше.',
+            'Вы почти у цели, карта приближена. Теперь нужны короткие расстояния: «Радар» на 100–400 м. Дорога здесь занимает минуты, поэтому место менять выгодно.',
+            `Осталось несколько мест, пора проверять. Поставьте пин на зелёное и нажмите ${desk ? '«Он здесь?»' : 'лупу'}. Бота нет в ${ZONE_FOUND} м? Этот круг пропадёт, проверяйте соседнее место.`
+          ][tutStage()];
+        }
         default: return '';
       }
     }
     function tutHtml(desk) {
       const step = tutStep();
       if (!step) return '';
-      const button = [2, 5, 6].includes(step) ? `<button type="button" data-ui="tutnext" class="u-minibtn u-amber">${step === TUT_STEPS ? 'Понятно' : 'Дальше'}</button>` : '';
-      return `<div class="u-tut u-glass" role="status" aria-live="polite"><div class="u-row"><span class="u-sub" style="font-size: 12px">Подсказка ${step} из ${TUT_STEPS}</span>${step === TUT_STEPS ? '' : '<button type="button" data-ui="tutskip" class="u-link" style="margin-left: auto; padding: 0">Пропустить</button>'}</div>
+      if (step === TUT_GUIDE) {
+        const at = Math.min(tutStage(), 2);
+        const left = fmtKm2(zoneArea((ui.stops || []).length));
+        const advise = curseBlocked() ? '' : '<button type="button" data-ui="tutadvise" class="u-minibtn u-amber">Подсказать ход</button>';
+        if (!seek.game.tutOpen && !curseBlocked()) return `<div class="u-tut u-glass slim"><button type="button" data-ui="tutopen" class="u-tutbar" aria-expanded="false"><b>${TUT_STAGES[at]}</b><span>осталось ${left}</span></button>${advise}</div>`;
+        const bar = TUT_STAGES.map((name, i) => `<span class="${i < at ? 'was' : i === at ? 'now' : ''}">${name}</span>`).join('');
+        return `<div class="u-tut u-glass" role="status" aria-live="polite"><div class="u-tutsteps">${bar}</div>
+          <p class="u-rp">${tutText(desk)}</p>
+          <div class="u-row" style="justify-content: space-between"><button type="button" data-ui="tutskip" class="u-link" style="padding: 0">Дальше без подсказок</button>${advise}</div></div>`;
+      }
+      const button = [2, 5].includes(step) ? '<button type="button" data-ui="tutnext" class="u-minibtn u-amber">Дальше</button>' : '';
+      return `<div class="u-tut u-glass" role="status" aria-live="polite"><div class="u-row"><span class="u-sub" style="font-size: 12px">Подсказка ${step} из ${TUT_STEPS}</span><button type="button" data-ui="tutskip" class="u-link" style="margin-left: auto; padding: 0">Пропустить</button></div>
         <p class="u-rp">${tutText(desk)}</p>${button}</div>`;
+    }
+    // «Подсказать ход»: тот же расчёт, что у умного бота. Он видит только то, что видно игроку, и не знает, где бот.
+    // Ход не делает: ставит пин, выбирает вопрос (или проверку) и открывает карточку, спрашивает игрок сам
+    const adviceKey = (sheet) => `${seek.pin.join()} ${sheet === 'search' ? 'search' : questionName(currentQuestion())}`;
+    function tutAdvise() {
+      const { stops } = remainingStops();
+      if (tutStep() !== TUT_GUIDE || !stops.length || curseBlocked()) return;
+      delete seek.draft.a;
+      ui.answer = null;
+      // Новичку — вопросы попроще и без повторов, если они не сильно хуже
+      const plainness = (m) => (m.kind === 'search' ? 1 : (['radar', 'compass', 'river', 'height', 'landmark'].includes(m.q.type) ? 1.35 : 1) * (repeatMult(m.q) > 1 ? 0.6 : 1));
+      const moves = smartMoves(stops, false).map((m) => ({ ...m, score: m.score * plainness(m) })).sort((x, y) => y.score - x.score);
+      for (const m of moves.slice(0, 60)) {
+        if (m.kind === 'search') {
+          setPin(m.spot);
+          ui.sheet = 'search';
+        } else {
+          const { type, r, lm, ax, set } = m.q;
+          const before = { ...seek.draft };
+          Object.assign(seek.draft, { type }, r && { r }, lm && { lm }, ax && { ax }, set && (type === 'tentacle' ? { tset: set } : { set }));
+          setPin(m.spot);
+          if (!draftReady()) {
+            seek.draft = before;
+            continue;
+          }
+          ui.picked = true;
+          ui.group = null;
+          ui.sheet = 'setup';
+          if (isDesk()) setTimeout(() => document.getElementById('uLeft').scrollTo({ top: 9999, behavior: 'smooth' }), 60);
+        }
+        ui.advised = adviceKey(ui.sheet);
+        saveSeek();
+        renderSeeker();
+        fitRemaining(true);
+        return;
+      }
+      showToast('Отсюда хорошего хода не видно. Передвиньте пин в зелёную область');
+    }
+    // В сопровождении: чем хорош или плох выбранный вопрос
+    function tutVerdict() {
+      const moved = ui.advised === adviceKey('setup');
+      const q = currentQuestion();
+      if (!draftReady(true)) return '';
+      if (isMulti(q)) return `${moved ? 'Пин стоит там, откуда этот вопрос полезен. ' : ''}Бот назовёт ближайшее к нему место, и всё, что ближе к другим, отпадёт.`;
+      const yn = yesNoLeft(q);
+      if (!yn || !(yn.yes + yn.no)) return '';
+      const worst = Math.max(yn.yes, yn.no) / (yn.yes + yn.no);
+      const text = worst <= 0.68 ? 'Хороший вопрос: при любом ответе отпадёт заметная часть карты.'
+        : worst <= 0.85 ? 'Неплохо, но при одном из ответов отпадёт мало.'
+          : moved ? 'Отпасть может немного, но сейчас это самый выгодный вопрос.' : 'Слабый вопрос: скорее всего, отпадёт совсем мало. Попробуйте другое расстояние или другое место.';
+      return `${moved ? 'Подсказка: пин стоит там, откуда выгодно спросить. ' : ''}${text}`;
     }
     // Короткая строка внутри шторки с вопросами (телефон)
     function tutSheetHtml(kind) {
       const target = tutTarget();
+      if (tutStep() === TUT_GUIDE) {
+        const line = kind === 'setup' ? tutVerdict()
+          : kind === 'search' ? (ui.advised === adviceKey('search') ? 'Подсказка: проверьте здесь, рядом больше всего зелёных мест. Проверка стоит меньше вопроса.' : tutStage() < 3 ? 'Мест ещё много, случайно попасть трудно. Сначала сузьте область вопросами.' : '')
+            : kind === 'pick' ? ['Ищите вопрос, который разделит зелёное пополам.', 'Вы сужаете район: берите расстояния поменьше.', 'Район маленький: 100–400 м сейчас полезнее всего.', 'Мест осталось мало. Дешевле проверить лупой, чем спрашивать.'][tutStage()] : '';
+        return line ? `<p class="u-tutline">${line}</p>` : '';
+      }
       if (target !== 'ask1' && target !== 'ask2') return '';
       const { type } = seek.draft;
       const text = kind === 'pick'
@@ -5056,7 +5156,7 @@
         const float = (inner, top = false) => `<div class="u-float" style="${top ? 'top: 50%; transform: translate(-50%, -50%)' : 'bottom: 20px'}"><div class="u-card">${inner}</div></div>`;
         if (home) bottom = float(homeHtml(), true);
         else if (over) bottom = float(endHtml());
-        else if (ui.sheet === 'search' && gameOn()) bottom = float(searchHtml(true));
+        else if (ui.sheet === 'search' && gameOn()) bottom = float(tutSheetHtml('search') + searchHtml(true));
         else if (tutStep()) bottom = tutHtml(true);
         else if (asking) bottom = `<div class="u-hint u-glass">Кликните по карте или перетащите пин — оттуда и спросим</div>`;
       }
@@ -5070,7 +5170,7 @@
         else if (ui.sheet === 'pick') sheet = `<div class="u-row"><span class="u-h">Какой вопрос?</span><span style="margin-left: auto">${namesBtn()}</span><button type="button" data-ui="close" class="u-sq" aria-label="Закрыть">${uIcon('close')}</button></div>${cursed ? '<p class="u-small" style="margin: 0; font-size: 12px; color: #c4b5fd">Под проклятием спрашивать нельзя, но примерить вопрос на карте можно.</p>' : ''}${tutSheetHtml('pick')}${boardHtml(false)}`;
         else if (ui.sheet === 'setup') sheet = tutSheetHtml('setup') + setupHtml(false);
         else if (ui.sheet === 'mini') sheet = miniHtml();
-        else if (ui.sheet === 'search') sheet = searchHtml(false);
+        else if (ui.sheet === 'search') sheet = tutSheetHtml('search') + searchHtml(false);
         else if (ui.sheet === 'curse') sheet = `<div class="u-row"><span class="u-h">Проклятие</span><button type="button" data-ui="close" class="u-sq" style="margin-left: auto" aria-label="Закрыть">${uIcon('close')}</button></div>${cursesHtml()}`;
         else if (ui.sheet === 'summary') sheet = `<div class="u-row"><span class="u-h">Партия</span><button type="button" data-ui="close" class="u-sq" style="margin-left: auto" aria-label="Закрыть">${uIcon('close')}</button></div>${statsHtml()}${conflictHtml()}${logHtml(false)}`;
       }
@@ -5087,7 +5187,7 @@
           ${statsHtml()}${conflictHtml()}${chips ? `<div style="display: flex; flex-wrap: wrap; gap: 6px">${chips}</div>` : ''}
           <div class="u-row" style="justify-content: space-between"><span class="u-lh" style="padding: 0">Вопросы</span><span class="u-sub">${cursed ? 'примерить можно, спросить — после проклятия' : 'наведите — покажу на карте'}</span>${namesBtn()}</div>
           ${boardHtml(true)}
-          <div class="u-card tight" style="margin-top: auto; box-shadow: none; background: var(--u-bg); border-color: ${colorOf(seek.draft.type)}66">${setupHtml(true)}</div>
+          <div class="u-card tight" style="margin-top: auto; box-shadow: none; background: var(--u-bg); border-color: ${colorOf(seek.draft.type)}66">${tutStep() === TUT_GUIDE ? tutSheetHtml('setup') : ''}${setupHtml(true)}</div>
           ${gameOn() ? `<button type="button" data-ui="search" class="u-btn" style="font-weight: 700">${isReal() && isZone() ? `${uIcon('flag')}Нашёл` : `${uIcon('search')}Он здесь?`} <span class="u-kbd">F</span></button>` : ''}
           <div class="u-sub" style="display: flex; gap: 10px; flex-wrap: wrap"><span><span class="u-kbd">1</span>–<span class="u-kbd">5</span> категория</span><span><span class="u-kbd">Enter</span> задать</span><span><span class="u-kbd">Esc</span> отмена</span></div>` : '';
         document.getElementById('uRight').innerHTML = asking || over ? `${cursesHtml()}${logHtml(true)}` : gamesListHtml();
@@ -5145,16 +5245,18 @@
       else if (action === 'dice') storageSet('hs_dice', value);
       else if (action === 'more') ui.view = 'more';
       else if (action === 'tutskip') endTut();
-      else if (action === 'share') {
-        shareResult();
-        return;
-      }
+
       else if (action === 'tutnext') {
-        if (tutStep() === TUT_STEPS) endTut();
-        else if (tutStep()) {
+        if (tutStep()) {
           seek.game.tut += 1;
           saveSeek();
         }
+      } else if (action === 'tutopen') {
+        seek.game.tutOpen = true;
+        saveSeek();
+      } else if (action === 'tutadvise') {
+        tutAdvise();
+        return;
       } else if (action === 'tutstart') {
         storageSet('hs_tut', 'again');
         ui.view = null;
@@ -5579,7 +5681,7 @@
     // какой вопрос задать там (все виды, термометр — во все стороны) или где проверить «Он здесь?», и берёт ход,
     // который даёт больше всего сведений на минуту: дорога + ответ + карты, которые получит прячущийся.
     // Тайны не знает: видит только то, что видно игроку.
-    function simSmartStep(stops) {
+    function smartMoves(stops, thermo = true) {
       const game = seek.game;
       const n = stops.length;
       const infos = simSample(stops, 400).map((s) => infoOf(s));
@@ -5609,7 +5711,7 @@
         });
       });
       // Термометр от текущего места в 8 сторон
-      if (!curseIs('troll') && !curseIs('uphill')) {
+      if (thermo && !curseIs('troll') && !curseIs('uphill')) {
         thermoDists().forEach((d) => {
           for (let k = 0; k < 8; k++) {
             const ang = (k * Math.PI) / 4;
@@ -5632,8 +5734,10 @@
           moves.push({ kind: 'search', spot: p, score: value / (road + searchMin()) });
         });
       }
-      moves.sort((x, y) => y.score - x.score);
-      for (const m of moves.slice(0, 25)) {
+      return moves.sort((x, y) => y.score - x.score);
+    }
+    function simSmartStep(stops) {
+      for (const m of smartMoves(stops).slice(0, 25)) {
         if (m.kind === 'search') {
           if (seek.game.nextSearch > seek.game.clock) continue;
           simSearch(m.spot);

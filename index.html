@@ -20,25 +20,103 @@
   <link rel="icon" href="favicon-32.png?v=4" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4" />
 
-  <!-- Шрифт Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Страховка: если страница не запустилась или сломалась, партия цела и видно, что делать.
+       Свой скрипт до всего остального и на старом синтаксисе, чтобы работал в любом браузере -->
+  <script>
+    (function () {
+      var SAVE = 'hideseek-tbilisi-seeker-v1', FAILS = 'hs_boot_fails';
+      var guard = window.bootGuard = { ready: false, shown: false };
+      function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+      function set(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+      function button(text, main, click) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = text;
+        b.style.cssText = 'min-height:48px;padding:0 18px;border-radius:12px;font:700 15px Inter,sans-serif;cursor:pointer;' + (main ? 'border:0;background:#ff4b2a;color:#fff' : 'border:1px solid rgba(255,255,255,.18);background:none;color:#e6edf3');
+        b.onclick = click;
+        return b;
+      }
+      function reload() { location.reload(); }
+      // Не запустилось: экран целиком
+      function stop(title, text, slow) {
+        if (guard.ready || guard.shown) return;
+        // Первая причина главная: из-за потерянного файла следом сыплются и другие ошибки
+        if (!guard.why) guard.why = [title, text, slow];
+        title = guard.why[0];
+        text = guard.why[1];
+        if (!document.body) { setTimeout(function () { stop(title, text, slow); }, 50); return; }
+        guard.shown = true;
+        var fails = slow || guard.why[2] ? 0 : Number(get(FAILS) || 0) + 1, save = get(SAVE);
+        if (fails) set(FAILS, String(fails)); // сеть не считаем: партия тут ни при чём
+        var box = document.createElement('div');
+        box.id = 'bootFail';
+        box.setAttribute('role', 'alert');
+        box.style.cssText = 'position:fixed;inset:0;z-index:5000;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:28px;max-width:440px;margin:0 auto;box-shadow:0 0 0 100vmax #0d1117;background:#0d1117;color:#e6edf3;font:400 15px/1.5 Inter,sans-serif';
+        var h = document.createElement('b'), t = document.createElement('p');
+        h.style.cssText = 'font-size:24px;line-height:1.2';
+        h.textContent = title;
+        t.style.margin = '0 0 6px';
+        t.textContent = text + (save ? ' Ваша партия сохранена в этом браузере.' : '');
+        box.appendChild(h);
+        box.appendChild(t);
+        box.appendChild(button('Обновить страницу', true, reload));
+        // Второй раз подряд: возможно, дело в самой записи. Откладываем её, но не удаляем
+        if (save && fails > 1) box.appendChild(button('Отложить партию и открыть игру', false, function () {
+          set(SAVE + '-broken', save);
+          set(SAVE, null);
+          set(FAILS, null);
+          reload();
+        }));
+        document.body.appendChild(box);
+      }
+      // Сломалось посреди игры: полоска снизу, игру не закрываем
+      function stumble() {
+        if (guard.shown) return;
+        guard.shown = true;
+        var bar = document.createElement('div');
+        bar.id = 'bootBar';
+        bar.setAttribute('role', 'alert');
+        bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:5000;max-width:440px;margin:0 auto;padding:14px;border-radius:16px;border:1px solid rgba(251,191,36,.5);background:#161b22;color:#e6edf3;font:400 14px/1.45 Inter,sans-serif;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.6)';
+        var t = document.createElement('span'), row = document.createElement('div');
+        t.textContent = 'Что-то сломалось, но партия сохранена. Если кнопки не отвечают, нажмите «Продолжить»: страница обновится, и вы вернётесь туда же.';
+        row.style.cssText = 'display:flex;gap:8px';
+        row.appendChild(button('Продолжить', true, reload));
+        row.appendChild(button('Закрыть', false, function () { bar.remove(); setTimeout(function () { guard.shown = false; }, 60000); }));
+        bar.appendChild(t);
+        bar.appendChild(row);
+        document.body.appendChild(bar);
+      }
+      guard.done = function () {
+        guard.ready = true;
+        var box = document.getElementById('bootFail');
+        if (box) box.remove();
+        guard.shown = false;
+        set(FAILS, null);
+      };
+      window.addEventListener('error', function (e) {
+        var el = e.target;
+        if (el && el.tagName === 'SCRIPT') { stop('Игра не загрузилась', 'Похоже, пропал интернет или файл не дошёл.', true); return; }
+        // Чужие ошибки (расширения браузера) и предупреждение ResizeObserver нас не касаются
+        if (el !== window || !e.filename || e.filename.indexOf(location.origin) !== 0 || /ResizeObserver/.test(e.message || '')) return;
+        if (guard.ready) stumble();
+        else stop('Игра не запустилась', 'Обновите страницу. Если не поможет, обновите браузер или откройте ссылку в Chrome или Safari.');
+      }, true);
+      setTimeout(function () { stop('Долго загружается', 'Интернет очень медленный. Можно подождать ещё или обновить страницу.', true); }, 25000);
+    })();
+  </script>
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-
-  <!-- Leaflet.js CSS & JS (без integrity для стабильной работы в sandbox) -->
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-  />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-  <!-- Turf.js v6 для геометрии и валидации расстояний -->
-  <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
+  <!-- Всё нужное лежит рядом, в lib/: чужие сайты не могут сломать запуск. Снаружи только картинки карты -->
+  <link rel="preload" href="lib/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="lib/leaflet-1.9.4.css" />
+  <script src="lib/leaflet-1.9.4.js"></script>
+  <script src="lib/turf-6.5.0.js"></script>
 
   <style>
+    @font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(lib/inter-cyrillic-ext.woff2) format('woff2'); unicode-range: U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F; }
+    @font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(lib/inter-cyrillic.woff2) format('woff2'); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+    @font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(lib/inter-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+    @font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(lib/inter-latin.woff2) format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+
     /* Базовый сброс и тёмная тема */
     *, *::before, *::after {
       box-sizing: border-box;
@@ -235,6 +313,7 @@
     .u-chiprow { position: absolute; z-index: 1001; top: calc(max(12px, env(safe-area-inset-top)) + 52px); left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
     .u-cursechip { pointer-events: auto; height: 34px; border-radius: 10px; border: 0; background: rgba(91,33,182,0.95); display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 12px; font-weight: 600; color: #ede9fe; cursor: pointer; }
     .u-alert { pointer-events: auto; border-radius: 10px; background: rgba(127,29,29,0.92); border: 1px solid rgba(248,113,113,0.5); color: #fecaca; font-size: 12px; line-height: 1.35; padding: 8px 10px; max-width: 420px; }
+    .u-mapwarn { position: absolute; z-index: 1000; top: calc(max(12px, env(safe-area-inset-top)) + 56px); left: 12px; right: 68px; max-width: 420px; padding: 8px 12px; border-radius: 12px; font-size: 12px; line-height: 1.4; color: #fcd34d; pointer-events: none; }
     .u-status { position: absolute; z-index: 1001; left: 12px; bottom: calc(var(--u-attr, 0px) + 152px + env(safe-area-inset-bottom)); max-width: calc(100% - 110px); border-radius: 12px; padding: 8px 12px; font-size: 12px; display: flex; align-items: center; gap: 8px; color: var(--u-muted); }
     .u-status b { color: var(--u-txt); }
     .u-askfab { position: absolute; z-index: 1001; right: 20px; bottom: calc(var(--u-attr, 0px) + 16px + env(safe-area-inset-bottom)); width: 76px; height: 76px; border-radius: 38px; border: 0; background: var(--u-amber); color: #10151c; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(0,0,0,0.55); cursor: pointer; }
@@ -438,6 +517,8 @@
     }
     @media (max-width: 1099px) { .u-desk { display: none !important; } .leaflet-control-attribution { font-size: 9px; line-height: 1.25; padding: 1px 6px !important; } #toast { bottom: calc(96px + env(safe-area-inset-bottom)); } }
   </style>
+  <!-- Собранные классы Tailwind (tools/css.sh). Стоит после своих стилей: порядок важен -->
+  <link rel="stylesheet" href="lib/style.css?v=1" />
 </head>
 <body class="bg-[#0d1117] text-[#e6edf3] h-screen w-screen overflow-hidden flex">
   <svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs><radialGradient id="noHideFade"><stop offset="0.6" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="noHideSpot-hover" maskUnits="userSpaceOnUse"><circle fill="url(#noHideFade)"/></mask><mask id="noHideSpot-pin" maskUnits="userSpaceOnUse"><circle fill="url(#noHideFade)"/></mask><mask id="noHideSpot-me" maskUnits="userSpaceOnUse"><circle fill="url(#noHideFade)"/></mask><filter id="noHideBlur" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="4"/></filter></defs></svg>
@@ -470,7 +551,7 @@
     <!-- Предупреждение о загрузке тайлов / библиотек -->
     <div
       id="mapWarningBanner"
-      class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-[1000] max-w-[90vw] px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-medium backdrop-blur"
+      class="hidden u-mapwarn u-glass" role="status"
     ></div>
   </main>
 
@@ -592,13 +673,15 @@
     // Карта улиц Esri с зума 16 теряет дома и мелкие дорожки (на склонах тайлы почти пустые),
     // поэтому до 15 включительно показываем Esri, а при приближении — OpenStreetMap в том же стиле.
     const STREET_ZOOM_SPLIT = 15;
+    const ESRI_STREETS = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+    const OSM_STREETS = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
     function streetLayer(className) {
       return L.featureGroup([
-        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-          attribution: 'Tiles &copy; Esri', className, maxZoom: STREET_ZOOM_SPLIT
+        L.tileLayer(ESRI_STREETS, {
+          attribution: 'Tiles &copy; Esri', className, maxZoom: STREET_ZOOM_SPLIT, spare: OSM_STREETS
         }),
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          attribution: '&copy; OpenStreetMap contributors', className, minZoom: STREET_ZOOM_SPLIT + 1, maxZoom: 19
+        L.tileLayer(OSM_STREETS, {
+          attribution: '&copy; OpenStreetMap contributors', className, spare: ESRI_STREETS, minZoom: STREET_ZOOM_SPLIT + 1, maxZoom: 19
         })
       ]);
     }
@@ -617,7 +700,6 @@
     };
 
     let activeLayerKey = 'dark';
-    let tileErrorCount = 0;
 
     function showMapWarning(msg) {
       const el = document.getElementById('mapWarningBanner');
@@ -633,13 +715,22 @@
     }
 
     Object.entries(baseLayers).forEach(([key, group]) => {
-      (group.getLayers ? group.getLayers() : [group]).forEach((layer) => layer.on('tileerror', () => {
-        if (key !== activeLayerKey) return;
-        tileErrorCount++;
-        if (tileErrorCount >= 4) {
-          showMapWarning(`Не удалось загрузить тайлы слоя «${layerLabels[key]}». Попробуйте переключить слой вверху справа.`);
-        }
-      }));
+      (group.getLayers ? group.getLayers() : [group]).forEach((layer) => {
+        let errors = 0; // подряд, без единой загруженной картинки
+        layer.on('tileload', () => {
+          errors = 0;
+          if (key === activeLayerKey) hideMapWarning();
+        });
+        layer.on('tileerror', () => {
+          if (key !== activeLayerKey || ++errors < 4) return;
+          errors = 0;
+          if (layer.options.spare && !layer.spared) {
+            // Источник не отвечает: берём те же улицы из другого
+            layer.spared = true;
+            layer.setUrl(layer.options.spare);
+          } else showMapWarning('Картинка карты не загружается. Играть можно: границы, районы и метро на месте.');
+        });
+      });
     });
 
     function setBaseLayer(key) {
@@ -648,7 +739,6 @@
         map.removeLayer(baseLayers[activeLayerKey]);
       }
       activeLayerKey = key;
-      tileErrorCount = 0;
       hideMapWarning();
       baseLayers[key].addTo(map);
       baseLayers[key].bringToBack();
@@ -1990,7 +2080,8 @@
       const gap = zoom < 12 ? 9 : 3; // издалека реже, вблизи плотнее
       const rect = (el) => { const b = el.getBoundingClientRect(); return [b.left - gap, b.top - gap / 2, b.right + gap, b.bottom + gap / 2]; };
       const taken = [...box.querySelectorAll('.my-pin, .place-label')].map(rect);
-      const all = [...box.querySelectorAll('.quarter-label, .metro-label')].map((el) => ({ el, metro: el.classList.contains('metro-label'), n: Number((el.firstElementChild || {}).dataset?.n || 0), b: rect(el) }));
+      // Старые подписи после перерисовки ещё 0,2 с гаснут: места они уже не занимают
+      const all = [...box.querySelectorAll('.quarter-label, .metro-label')].filter((el) => el.style.opacity !== '0').map((el) => ({ el, metro: el.classList.contains('metro-label'), n: Number((el.firstElementChild || {}).dataset?.n || 0), b: rect(el) }));
       all.sort((x, y) => x.metro - y.metro || y.n - x.n).forEach(({ el, metro, b }) => {
         const fits = !(metro && zoom < METRO_NAMES_ZOOM) && !taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
         el.classList.toggle('off', !fits);
@@ -2038,7 +2129,10 @@
             else seek.live = true;
           }
         }
-      } catch (err) { /* повреждённое сохранение: начинаем заново */ }
+      } catch (err) {
+        // Повреждённое сохранение: начинаем заново, а само его откладываем, чтобы можно было разобраться
+        storageSet(`${SEEK_STORE_KEY}-broken`, storageGet(SEEK_STORE_KEY) || '');
+      }
     }
 
     // Номер загаданной остановки записан не открытым текстом, чтобы не попасться на глаза случайно
@@ -5618,7 +5712,12 @@
       seek.follow = false;
       setPin([lat, lng]);
     });
-    map.on('zoomend', tidyLabels);
+    // Подписи, созданные посреди плавного приближения, встают на место только после него
+    let tidyTimer = null;
+    map.on('zoomend moveend', () => {
+      clearTimeout(tidyTimer);
+      tidyTimer = setTimeout(tidyLabels, 30);
+    });
     map.on('popupopen popupclose', () => { popupChangedAt = performance.now(); });
     map.on('click', (e) => {
       // Нажатие, которое открыло или закрыло подсказку остановки, пин не двигает
@@ -6215,7 +6314,8 @@
     // =========================================================================
     // 9. Первый запуск
     // =========================================================================
-    window.addEventListener('load', () => {
+    // Не ждём события load: его задерживают картинки карты, а на медленной сети это минуты
+    function startApp() {
       setTimeout(syncGames, 3000);
       rebuildTurfGeometry();
       fitToPolygon();
@@ -6233,7 +6333,10 @@
       if (attrEl && window.ResizeObserver) new ResizeObserver(setAttr).observe(attrEl);
       else if (attrEl) setAttr();
       setTimeout(() => map.invalidateSize(), 200);
-    });
+      window.addEventListener('load', () => map.invalidateSize());
+      bootGuard.done();
+    }
+    startApp();
 
     window.addEventListener('resize', () => {
       map.invalidateSize();

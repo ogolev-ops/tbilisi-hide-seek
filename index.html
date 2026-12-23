@@ -2445,7 +2445,7 @@
 
     // ----- Уведомления вживую: при погашенном экране страница спит, будит её сервер (папка bell).
     // Ему уходят только адрес подписки и моменты времени, тексты остаются в телефоне (sw.js)
-    const BELL_URL = ''; // адрес сервера; пока пусто, уведомлений в игре нет
+    const BELL_URL = 'https://tbilisi-hide-seek.ogolev666.workers.dev'; // пусто — уведомлений в игре нет
     const bell = { on: storageGet('hs_bell') === '1', sub: null, sent: null, busy: false, test: null, note: '' };
     const bellCan = () => Boolean(BELL_URL) && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
     // На iPhone уведомления есть, только если игра добавлена на экран «Домой»

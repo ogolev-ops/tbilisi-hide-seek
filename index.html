@@ -19,6 +19,7 @@
   <link rel="icon" href="favicon.svg?v=4" type="image/svg+xml" />
   <link rel="icon" href="favicon-32.png?v=4" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4" />
+  <link rel="manifest" href="manifest.webmanifest" />
 
   <!-- Страховка: если страница не запустилась или сломалась, партия цела и видно, что делать.
        Свой скрипт до всего остального и на старом синтаксисе, чтобы работал в любом браузере -->
@@ -2111,7 +2112,7 @@
       try { localStorage.setItem(key, value); } catch (err) { /* без памяти браузера игра идёт до перезагрузки */ }
     }
     // Пока мышь над плиткой, в памяти остаётся выбранный вопрос, а не примеряемый
-    const saveSeek = () => { if (!SIM) storageSet(SEEK_STORE_KEY, JSON.stringify(ui.hoverDraft ? { ...seek, draft: ui.hoverDraft } : seek)); };
+    const saveSeek = () => { if (!SIM) storageSet(SEEK_STORE_KEY, JSON.stringify(ui.hoverDraft ? { ...seek, draft: ui.hoverDraft } : seek)); if (!SIM) bellSync(); };
 
     function loadSeek() {
       try {
@@ -2441,6 +2442,126 @@
     ['pointerdown', 'pointerup', 'pointercancel'].forEach((type) => document.addEventListener(type, () => { pointerDown = type === 'pointerdown'; }, true));
     // Стоящий телефон может долго не присылать новых координат, поэтому верим последним 15 минут
     const meNow = () => (me && Date.now() - me.at < 900000 ? me : null);
+
+    // ----- Уведомления вживую: при погашенном экране страница спит, будит её сервер (папка bell).
+    // Ему уходят только адрес подписки и моменты времени, тексты остаются в телефоне (sw.js)
+    const BELL_URL = ''; // адрес сервера; пока пусто, уведомлений в игре нет
+    const bell = { on: storageGet('hs_bell') === '1', sub: null, sent: null, busy: false, test: null, note: '' };
+    const bellCan = () => Boolean(BELL_URL) && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    // На iPhone уведомления есть, только если игра добавлена на экран «Домой»
+    const bellNeedsHome = () => Boolean(BELL_URL) && !bellCan() && /iPhone|iPad/.test(navigator.userAgent);
+    function bellPlan() {
+      const list = [];
+      const { game } = seek;
+      if (game && game.real && game.status === 'play' && !game.pausedAt) {
+        const add = (ms, title, body, tag) => list.push({ at: Math.ceil(game.startedAt + ms), title, body, tag });
+        const min = (n) => n * 60000;
+        if (game.pending) add(game.pending.due, 'Пришёл ответ', 'Откройте игру и посмотрите, что изменилось на карте', 'answer');
+        if (game.hold) add(min(game.hold), 'Снова можно спрашивать', 'Ожидание после «Виселицы» закончилось', 'hold');
+        activeCurses().forEach((c) => {
+          const name = `«${CARDS[c.id].name}»`;
+          if (c.until) add(min(c.until), 'Проклятие закончилось', name, `until-${c.id}`);
+          if (c.next && !(c.until && c.next >= c.until)) add(min(c.next), 'Можно бросать кубики', name, `next-${c.id}`);
+          if (c.id === 'agent' && c.since !== undefined) add(min(c.since + 5), '5 минут на месте прошли', `${name}: проклятие можно снять`, 'agent');
+        });
+      }
+      if (bell.test) list.push({ at: bell.test, title: 'Проверка уведомлений', body: 'Работает. Так придёт и ответ бота', tag: 'test' });
+      return list.filter((x) => x.at > Date.now()).sort((a, b) => a.at - b.at).slice(0, 12);
+    }
+    // Зовётся при каждом сохранении; на сервер уходит, только если моменты поменялись. Не дошло — повторит следующее сохранение
+    async function bellSync() {
+      if (!bell.on || !bellCan() || bell.busy) return;
+      const plan = bellPlan();
+      const key = JSON.stringify(plan);
+      if (bell.sent && JSON.stringify(bell.sent.filter((x) => x.at > Date.now())) === key) return;
+      bell.busy = true;
+      let ok = false;
+      try {
+        if (!bell.sub) bell.sub = await (await navigator.serviceWorker.register('sw.js')).pushManager.getSubscription();
+        if (!bell.sub || Notification.permission !== 'granted') {
+          bell.on = false;
+          storageSet('hs_bell', '');
+          bell.note = 'Уведомления выключились: телефон отозвал разрешение. Включите их снова.';
+          return;
+        }
+        await (await caches.open('hs-bell')).put(new URL('bell-plan', location.href), new Response(key));
+        // keepalive: экран могут погасить сразу после вопроса
+        const res = await fetch(`${BELL_URL}/plan`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: bell.sub.endpoint, times: plan.map((x) => x.at) }) });
+        ok = res.ok;
+        if (ok) bell.sent = plan;
+      } catch (err) { /* нет сети: повторим */ } finally {
+        bell.busy = false;
+      }
+      if (ok && JSON.stringify(bellPlan()) !== key) bellSync(); // пока слали, срок поменялся
+      return ok;
+    }
+    async function bellTurn(on) {
+      bell.note = '';
+      if (!on) {
+        bell.on = false;
+        storageSet('hs_bell', '');
+        bell.sent = null;
+        try {
+          const reg = await navigator.serviceWorker.getRegistration();
+          const sub = reg && await reg.pushManager.getSubscription();
+          if (sub) {
+            fetch(`${BELL_URL}/plan`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint, times: [] }) }).catch(() => {});
+            await sub.unsubscribe();
+          }
+        } catch (err) { /* выключено в игре, этого достаточно */ }
+        bell.sub = null;
+        renderUI();
+        return;
+      }
+      bell.note = 'Включаю…';
+      renderUI();
+      try {
+        const allowed = await Notification.requestPermission();
+        if (allowed !== 'granted') throw new Error(allowed === 'denied' ? 'Уведомления для сайта запрещены. Разрешите их в настройках браузера и нажмите ещё раз.' : 'Без разрешения уведомления не придут.');
+        const reg = await navigator.serviceWorker.register('sw.js');
+        await navigator.serviceWorker.ready;
+        const answer = await fetch(`${BELL_URL}/key`).catch(() => null);
+        if (!answer || !answer.ok) throw new Error('Сервер уведомлений не отвечает. Попробуйте позже, играть можно и без них.');
+        const { key } = await answer.json();
+        const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+        const old = await reg.pushManager.getSubscription();
+        if (old) await old.unsubscribe();
+        bell.sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+        bell.on = true;
+        bell.sent = null;
+        bell.note = '';
+        storageSet('hs_bell', '1');
+        bellSync();
+      } catch (err) {
+        bell.note = /[а-я]/i.test(err.message) ? err.message : 'Браузер не дал включить уведомления. Попробуйте в Chrome.';
+      }
+      renderUI();
+    }
+    async function bellTest() {
+      bell.test = Date.now() + 15000;
+      bell.note = 'Погасите экран. Уведомление придёт через 15 секунд.';
+      renderUI();
+      while (bell.busy) await new Promise((done) => { setTimeout(done, 200); });
+      if (!await bellSync()) {
+        bell.test = null;
+        bell.note = bell.on ? 'Сервер уведомлений не отвечает. Проверьте интернет.' : bell.note;
+        renderUI();
+      }
+    }
+    // Вернулись в игру: висящие уведомления больше не нужны
+    document.addEventListener('visibilitychange', async () => {
+      if (document.hidden || !bell.on || !bellCan()) return;
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) (await reg.getNotifications()).forEach((n) => n.close());
+      if (bell.test && bell.test < Date.now()) {
+        bell.test = null;
+        bell.note = '';
+        renderUI();
+      }
+    });
+    const bellNote = () => (bell.note ? `<p class="u-note" role="status" style="margin: 0">${escapeHtml(bell.note)}</p>` : '');
+    // Кнопка там, где идёт игра вживую: видна, пока уведомления не включены
+    const bellOffer = () => (bellCan() && !bell.on ? `<button type="button" data-ui="bell" data-value="1" class="u-btn">Включить уведомления об ответах</button>${bellNote()}` : '');
 
     function syncClock() {
       const { game } = seek;
@@ -4194,13 +4315,13 @@
     // ----- Отклик: короткие движения и вибрация. Ничего не ждут: нажимать дальше можно сразу.
     // Движения живут отдельно от разметки, поэтому перерисовка экрана их не сбивает
     const calmMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
-    // На экране телефон в руке, вживую — в кармане: там вибрация длиннее. На iPhone сайты вибрировать не могут
-    // [на экране, вживую]. Силу мотора сайт не задаёт. Слабую долгую вибрацию изображает soft: частые короткие толчки
+    // Работает, только пока экран горит; при погашенном помогают уведомления (bell). На iPhone сайты вибрировать не могут
+    // На экране и вживую одинаково. Силу мотора сайт не задаёт. Слабую долгую вибрацию изображает soft: частые короткие толчки
     // с паузами, мотор не успевает раскрутиться. Чем длиннее пауза, тем слабее
     const soft = (ms, on = 10, off = 16) => Array(Math.max(1, Math.round((ms + off) / (on + off)))).fill([on, off]).flat().slice(0, -1);
-    const BUZZ = { answer: [soft(220), [200, 100, 200]], card: [soft(170, 9, 17), [120]], miss: [[60, 50, 20], [150, 70, 50]],
-      found: [[30, 70, 30, 70, 30, 70, 110, 80, 110], [200, 100, 200, 100, 600]],
-      haze: Array(2).fill([80, 120, 80]), thermo: Array(2).fill([30, 40, 90]), max: Array(2).fill([1000]) };
+    const BUZZ = { answer: soft(220), card: soft(170, 9, 17), miss: [60, 50, 20],
+      found: [30, 70, 30, 70, 30, 70, 110, 80, 110],
+      haze: [80, 120, 80], thermo: [30, 40, 90], max: [1000] };
     // У каждого проклятия свой рисунок, по смыслу карты
     const CURSE_BUZZ = {
       troll: [150, 250, 150, 250, 150], // тяжёлые шаги
@@ -4226,12 +4347,11 @@
       stairs: [80, 170, 80, 170, 80, 170, 80] // ровные ступени
     };
     const DICE_BUZZ = [12, 128, 10, 130, 10, 130, 25, 479, 20, 456];
-    BUZZ.die = Array(2).fill([...DICE_BUZZ, 45]);
-    BUZZ.dice = Array(2).fill([...DICE_BUZZ, 30, 120, 45]);
+    BUZZ.die = [...DICE_BUZZ, 45];
+    BUZZ.dice = [...DICE_BUZZ, 30, 120, 45];
     function buzz(kind) {
       if (SIM || !navigator.vibrate) return;
-      const live = ui.view === 'fx' ? lab.live : Boolean(seek.game && seek.game.real);
-      lab.sent = navigator.vibrate(CURSE_BUZZ[kind] || BUZZ[kind][live ? 1 : 0]);
+      lab.sent = navigator.vibrate(CURSE_BUZZ[kind] || BUZZ[kind]);
     }
     function move(el, frames, duration, easing = 'cubic-bezier(.2,.8,.3,1)') {
       if (!SIM && el && el.animate && !calmMQ.matches) el.animate(frames, { duration, easing });
@@ -4293,7 +4413,7 @@
     }
 
     // ----- «Ещё → Проверка отклика»: те же движения и вибрация на живой карте. Партию не трогает
-    const lab = { live: false, reveal: null, shade: null, view: null, sent: null, curses: false };
+    const lab = { reveal: null, shade: null, view: null, sent: null, curses: false };
     // Что за браузер: от него зависит, дойдёт ли вибрация
     function browserName() {
       const ua = navigator.userAgent;
@@ -4302,8 +4422,8 @@
     const LAB = [['answer', 'Ответ'], ['card', 'Карта бота'], ['curse', 'Проклятие'], ['miss', 'Никого'], ['found', 'Находка'], ['die', '1 кубик'], ['dice', '2 кубика'], ['thermo', 'Термометр'], ['haze', 'Дымка']];
     function labHtml() {
       const btn = ([id, name]) => `<button type="button" data-ui="labplay" data-value="${id}" class="u-btn" style="padding: 0 4px">${name}</button>`;
-      // «На экране» только те проклятия, что там бывают; нажатие даёт одну вибрацию, без карточки
-      const curses = Object.entries(CARDS).filter(([id, c]) => c.curse && (lab.live ? c.real : c.n && id !== 'uturn')).map(([id, c]) => `<button type="button" data-ui="labplay" data-value="${id}" class="u-btn" style="padding: 0 4px; min-height: 40px; font-size: 12px; line-height: 1.15">${c.name}</button>`);
+      // Нажатие даёт одну вибрацию, без карточки
+      const curses = Object.entries(CARDS).filter(([id, c]) => c.curse && (c.n || c.real)).map(([id, c]) => `<button type="button" data-ui="labplay" data-value="${id}" class="u-btn" style="padding: 0 4px; min-height: 40px; font-size: 12px; line-height: 1.15">${c.name}</button>`);
       const name = browserName();
       const vib = !navigator.vibrate ? (/iPhone|iPad/.test(navigator.userAgent) ? 'На iPhone и iPad сайты вибрировать не могут.' : 'Этот браузер вибрировать не умеет. Откройте ссылку в Chrome.')
         : name === 'inapp' ? 'Страница открыта внутри приложения, там вибрация может не работать. Откройте ссылку в Chrome.'
@@ -4313,7 +4433,6 @@
       const notes = [`<b>Браузер: ${name === 'inapp' ? 'встроенный в приложение' : name}.</b> ${vib}`, lab.curses ? 'У каждого проклятия своя вибрация.' : '«Термометр» и «Дымка» бывают только вживую.',
         calmMQ.matches ? 'В системе включено «Уменьшить движение», поэтому анимаций не будет.' : ''].filter(Boolean);
       return `<div class="u-row"><span class="u-h">Проверка отклика</span><button type="button" data-ui="more" class="u-sq" style="margin-left: auto" aria-label="Закрыть">${uIcon('close')}</button></div>
-        <div class="u-seg" role="group" aria-label="Сила вибрации"><button type="button" data-ui="lablive" data-value="" class="${lab.live ? '' : 'on'}" aria-pressed="${!lab.live}">На экране</button><button type="button" data-ui="lablive" data-value="1" class="${lab.live ? 'on' : ''}" aria-pressed="${lab.live}">Вживую</button></div>
         <div class="u-grid2" style="gap: 6px"><button type="button" data-ui="labcurses" class="u-btn" style="padding: 0 4px">${lab.curses ? 'Все отклики' : 'Все проклятия'}</button><button type="button" data-ui="labplay" data-value="max" class="u-btn" style="padding: 0 4px">Сильная проба</button></div>
         <div class="u-grid3" style="gap: 6px">${lab.curses ? curses.join('') : LAB.map(btn).join('')}</div>
         <p class="u-note" style="margin: 0">${notes.join(' ')}</p>`;
@@ -5002,7 +5121,7 @@
       else if (seek.live && !seek.game) buttons = `<button type="button" data-seek="reset" class="u-btn red" style="margin-top: auto">${armedAction === 'reset' ? 'Точно стереть все ответы?' : 'Закончить и стереть ответы'}</button>`;
       const real = g && gameOn() && g.real ? `<p class="u-note">${escapeHtml(gpsNote || (meNow() ? `GPS работает, точность ${Math.round(me.acc)} м.` : 'GPS пока молчит.'))}</p>` : '';
       const rules = '<button type="button" data-ui="rules" class="u-link" style="align-self: flex-start">Правила</button>';
-      return `${answers}${carry}${extra}${cards}${stops}${real}${rules}${buttons}`;
+      return `${g && gameOn() && g.real ? bellOffer() : ''}${answers}${carry}${extra}${cards}${stops}${real}${rules}${buttons}`;
     }
     function statsHtml() {
       const g = seek.game;
@@ -5052,6 +5171,7 @@
       return `<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 22px; font-weight: 800">Hide + Seek Тбилиси</span>${real ? `<span style="font-size: 13px; color: ${d.warn ? '#fcd34d' : '#fde68a'}">☀ ${escapeHtml(d.text)}</span>` : `<span class="u-sub" style="font-size: 13px">${wantsTut() ? 'Первая партия — с подсказками' : 'Время на дорогу считает игра'}</span>`}</div>
         <div class="u-seg" role="group" aria-label="Как играем"><button type="button" data-ui="mode" data-value="real" class="${real ? 'on' : ''}" aria-pressed="${real}">Вживую</button><button type="button" data-ui="mode" data-value="screen" class="${real ? '' : 'on'}" aria-pressed="${!real}">На экране</button></div>
         <p class="u-rp">${real ? 'Бот спрятался в Тбилиси, а ищете вы его в городе: ездите, задавайте вопросы и подойдите к нему на 40 м. Место берётся с GPS.' : 'Бот спрятался в Тбилиси. Задавайте вопросы и найдите его как можно быстрее.'}</p>
+        ${real ? bellOffer() : ''}
         ${real ? '<p class="u-note">В промзоны и на железную дорогу заходить не надо. Если бот окажется у края, телефон подскажет, а он сам выйдет к вам.</p>' : ''}
         <button type="button" data-seek="${real ? 'startzone' : 'startzonescreen'}" class="u-big u-accb">${startLabel}</button>
         <div class="u-grid3"><button type="button" data-seek="${real ? 'dailyreal' : 'dailyscreen'}" class="u-btn">Задание дня</button><button type="button" data-ui="rules" class="u-btn">Правила</button><button type="button" data-ui="more" class="u-btn">Ещё</button></div>
@@ -5198,6 +5318,9 @@
         row('Правила', 'Коротко и полностью: вопросы, карты, проклятия', '<button type="button" data-ui="rules" class="u-btn">Открыть правила</button>'),
         played ? row('Мои партии', 'Разбор и сравнение с ботами. Записи можно скопировать и прислать другу', stack(`<button type="button" data-ui="games" class="u-btn">Открыть партии</button>${plain(historyButtons())}`)) : '',
         row('Игра вживую: проверка', 'GPS, экран, заряд и короткая пробная партия рядом с вами', '<button type="button" data-seek="check" class="u-btn">Проверить телефон</button>'),
+        bellCan() ? row('Уведомления', 'Для игры вживую: ответ придёт, даже если экран погашен', stack(bell.on
+          ? `<div class="u-grid2"><button type="button" data-ui="belltest" class="u-btn">Проверить</button><button type="button" data-ui="bell" data-value="" class="u-btn">Выключить</button></div>${bellNote()}`
+          : bellOffer())) : bellNeedsHome() ? row('Уведомления', 'На iPhone работают, если добавить игру на экран «Домой»: «Поделиться» → «На экран „Домой“». Открывать её потом надо оттуда', '') : '',
         gamesToken() ? '' : `<button type="button" data-ui="extra" class="u-link" style="align-self: center; min-height: 44px" aria-expanded="${open}">${open ? 'Скрыть дополнительное' : 'Дополнительно'}</button>`,
         ...(open ? [
           row('Прятки на остановке', 'Старый режим: прячущийся стоит на самой остановке', `<div class="u-grid2"><button type="button" data-seek="startreal" class="u-btn">Вживую</button><button type="button" data-seek="start" class="u-btn">${armedAction === 'start' ? 'Стереть ответы?' : 'На экране'}</button></div>`),
@@ -5570,6 +5693,14 @@
 
     // Кнопки интерфейса, которые не меняют игру
     function handleUi(action, value) {
+      if (action === 'bell') {
+        bellTurn(Boolean(value));
+        return;
+      }
+      if (action === 'belltest') {
+        bellTest();
+        return;
+      }
       if (action === 'fx') {
         labOpen();
         return;
@@ -5581,11 +5712,6 @@
       if (action === 'labcurses') {
         lab.curses = !lab.curses;
         labStop();
-        labOpen();
-        return;
-      }
-      if (action === 'lablive') {
-        lab.live = Boolean(value);
         labOpen();
         return;
       }
